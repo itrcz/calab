@@ -114,6 +114,8 @@ const message = await bot.send(roomId, {
 | `label` | 1–80 characters, no control characters |
 | `data` | up to 512 UTF-8 bytes — opaque data for the bot |
 | `disabled` | the button can't be pressed |
+| `kind` | unset — an ordinary button; `INLINE_BUTTON_KIND_INSERT_TEXT` — [insert text](#inserting-text-into-the-message-field); `INLINE_BUTTON_KIND_REQUEST_CONTACT` — [contact request](#contact-request) |
+| `text` | «insert text» only: 1–4000 characters, line breaks are kept; up to 16,000 over all buttons |
 | `allowedUserIds` | up to 50 ids; empty — any reader with `SEND_MESSAGES` may press |
 
 > [!WARNING]
@@ -139,7 +141,7 @@ The SDK sets `preserveContent` automatically when the edit has no `text`.
 
 ### A press
 
-When a person presses a button, the client calls `POST /api/messages/{id}/interactions` with `{buttonId, keyboardRevision, nonce}`. This route is **for people only**: a bot can't press buttons. The server checks `VIEW_ROOM` + `SEND_MESSAGES`, that the message and keyboard are current, `allowedUserIds`, that the author bot is active and reachable, blocks and cleared DM history. A stale keyboard or an unavailable button returns `409 CONFLICT` with `reason` `KEYBOARD_STALE` / `BUTTON_UNAVAILABLE`.
+When a person presses a button, the client calls `POST /api/messages/{id}/interactions` with `{buttonId, keyboardRevision, nonce, kind}` (`kind` is the button's kind, unset for an ordinary one). This route is **for people only**: a bot can't press buttons. The server checks `VIEW_ROOM` + `SEND_MESSAGES`, that the message and keyboard are current, `allowedUserIds`, that the author bot is active and reachable, blocks and cleared DM history. A stale keyboard or an unavailable button returns `409 CONFLICT` with `reason` `KEYBOARD_STALE` / `BUTTON_UNAVAILABLE`.
 
 `200 {interactionId}` means **accepted, not completed**. Nothing is posted to the chat. The UI disables the whole keyboard after acceptance until the bot sends a new revision.
 
@@ -183,6 +185,40 @@ bot.on('callback', async (c) => {
 - The same person retrying a press with the same `nonce` (1–64 bytes) gets the original `interactionId` without a second delivery — even after the keyboard was edited or removed. Reusing a `nonce` for a different press is a conflict. Receipts live until the message is physically deleted. Different `nonce`s can both be accepted.
 - A bot must durably dedupe `callback.id` across transports and retries and make external effects idempotent. A press accepted before a draft changed is not cancelled — revalidate against your current version. The SDK's webhook cache is bounded and is not an exactly-once guarantee.
 - A bot removed from the last shared workspace doesn't receive old DM presses.
+
+## Inserting text into the message field
+
+A button of the kind `INLINE_BUTTON_KIND_INSERT_TEXT` puts its text into the message field of the room the message is in: a room, a direct message with the bot or a task's comments. The person edits the text and sends it themselves, as an ordinary message from their own name. The press itself posts nothing to the chat.
+
+```sh tab="curl"
+curl -s -X POST $CALAB/api/rooms/$ROOM/messages \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"content": "The draft letter is ready", "nonce": "letter-42",
+       "inlineKeyboard": {"rows": [{"buttons": [
+         {"id": "send", "label": "Send", "data": "letter:42"},
+         {"id": "fix", "label": "Edit", "data": "letter:42",
+          "kind": "INLINE_BUTTON_KIND_INSERT_TEXT", "text": "Hello!\n\nThe contract is attached."}]}]}}'
+```
+
+```js tab="JavaScript"
+await bot.send(roomId, {
+  text: 'The draft letter is ready',
+  buttons: [[
+    { id: 'send', text: 'Send', data: 'letter:42' },
+    { kind: 'insertText', id: 'fix', text: 'Edit', insert: 'Hello!\n\nThe contract is attached.', data: 'letter:42' },
+  ]],
+});
+
+bot.on('callback', async (c) => {
+  if (c.buttonId === 'fix') await bot.edit(c.messageId, { buttons: [] }); // the person has the draft now
+});
+```
+
+- The bot gets an ordinary `botCallback` with this button's `buttonId`, for example to remove the draft's buttons. The event does not tell whether the person sent the text.
+- `allowedUserIds` works as for any button: the server refuses everyone else and nothing is inserted.
+- If the field already has text, the new text goes to the end after a blank line.
+- Errors when sending are `422 VALIDATION` with a `reason`: `BUTTON_TEXT_REQUIRED` (blank text), `BUTTON_TEXT_TOO_LONG` (over 4000 characters), `KEYBOARD_TEXT_TOO_LONG` (over 16,000 per keyboard); `used` and `limit` carry the size and the limit.
+- An app older than this feature can't run the button: the server answers `409 BUTTON_UNAVAILABLE` and the bot gets no event. Repeat the draft in the message text so that it can be copied.
 
 ## Contact request
 

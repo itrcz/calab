@@ -159,6 +159,9 @@ CONTACT_SHARED                { id, bot_user_id, user_id, display_name, phone, p
                               этого бота (outbox в той же транзакции, что и отдача; id = id доставки). Значения собирает сервер из
                               профиля: только запрошенные и непустые поля; email_verified — адрес подтверждён кодом (ADR-0065),
                               phone_verified пока всегда false. В DM одновременно — системное сообщение ContactSharedCard (без значений)
+BOT_CALLBACK                  { id, bot_user_id, user_id, workspace_id, room_id, message_id, button_id, data, keyboard_revision,
+                              created_at } — (ADR-0047) человек нажал кнопку под сообщением бота, обычную или «вставить текст»
+                              (INSERT_TEXT, ADR-0201; сам текст бот знает, в событии его нет): только в user:<bot> и в вебхук бота
 TASK_DELETE                   { workspace_id, board_id, task_id, purged } — архив задачи (или переезд на другую доску)
 TASK_ACTIVITY                 { workspace_id, activity } — одна запись журнала задачи
 BOARD_CATEGORY_CREATE / UPDATE { category } — категория досок (ADR-0058; 87/88), всем участникам пространства, кроме гостей; в READY — `WorkspaceSnapshot.board_categories`; перенос — UPDATE каждой сдвинутой
@@ -612,6 +615,10 @@ GET    /api/rooms/{id}/messages/{messageId}             Message (без обёр
 GET    /api/rooms/{id}/messages/{messageId}/readers     ListMessageReadersResponse {readers: [{user_id, read_at}]} (ADR-0140: только автору, иначе 403; гостю — люди его комнат)
 POST   /api/rooms/{id}/messages        CreateMessageRequest → 201 | 200 при повторе nonce   (SEND_MESSAGES; вложения — ATTACH_FILES)
 PATCH  /api/messages/{id}              UpdateMessageRequest                (автор или текущий владелец бота-автора, ADR-0162)
+POST   /api/messages/{id}/interactions CreateMessageInteractionRequest     нажатие кнопки бота (только люди, VIEW_ROOM + SEND_MESSAGES, ADR-0047);
+                                       kind — вид кнопки: не совпал с сохранённым (старый клиент и INSERT_TEXT) → 409 BUTTON_UNAVAILABLE.
+                                       INSERT_TEXT (ADR-0201): InlineButton.text 1–4000 символов, ≤ 16 000 на клавиатуру, иначе при отправке
+                                       422 BUTTON_TEXT_REQUIRED / BUTTON_TEXT_TOO_LONG / KEYBOARD_TEXT_TOO_LONG; после 200 текст вставляет клиент
 DELETE /api/messages/{id}              204                                 (автор или MANAGE_MESSAGES; мягкое удаление; карточка записи встречи в комнате записи — см. «Запись встреч»: запись удаляется вместе с ней или `409 RECORDING_DELETE_REQUIRED`)
 GET    /api/messages/{id}/reactions/{emoji}?after=&limit=   ListReactionUsersResponse   (VIEW_ROOM; кто поставил эмодзи — тултип реакции, по запросу; по user id, after — последний id страницы; limit 1..100, 25; 404 — как у чтения сообщения)
 PUT    /api/rooms/{id}/read            UpdateReadStateRequest → 204        (маркер только вперёд; `seen` — ещё и маркер «увидел» → READ_RECEIPT другим, docs/09 #92, ADR-0140)
