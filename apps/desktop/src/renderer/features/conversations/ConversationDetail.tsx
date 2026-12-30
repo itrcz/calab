@@ -2,7 +2,7 @@ import { timestampDate } from '@bufbuild/protobuf/wkt';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ConversationAccess, ConversationStatus, RemarkStatus, WorkspaceRole, type ConversationRemark, type RoomConversation } from '@calaba/protocol';
 import { ChevronLeft, Ellipsis, EyeOff, Pause, Play } from 'lucide-react';
-import { memo, useEffect, useMemo, type ReactNode } from 'react';
+import { memo, useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { Virtuoso } from 'react-virtuoso';
 import { useShallow } from 'zustand/react/shallow';
 import * as Dropdown from '../../components/radix/dropdown-menu';
@@ -200,34 +200,41 @@ function HiddenText({ remark, conversationId, mayReveal }: { remark: Conversatio
   const q = useQuery({ ...hiddenRemarkOptions(conversationId, remark.id), enabled: false });
   const at = remark.hiddenAt ? timestampDate(remark.hiddenAt) : null;
   const who = remark.hiddenByName ? t('conv.hiddenBy', { name: remark.hiddenByName }) : t('conv.hidden');
-  const label = (
-    <>
-      <EyeOff className="size-3.5 shrink-0" aria-hidden />
-      <span className="min-w-0 truncate">{at ? `${who} · ${fmt.dateTime(at, 'short')}` : who}</span>
-    </>
-  );
-  const plaque = 'inline-flex max-w-full items-center gap-1.5 rounded-full bg-hover px-2 py-0.5 align-middle text-caption text-muted';
   const text = open ? q.data?.remark?.text : undefined;
+  // The row grows downwards: an opened text below the fold of the list is brought into view.
+  const opened = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (text !== undefined) opened.current?.scrollIntoView({ block: 'nearest' });
+  }, [text]);
+  // Wraps rather than truncates: who hid it must read in full on a phone.
+  const plaque = (
+    <span className="inline-flex min-w-0 max-w-full items-start gap-1.5 rounded-[var(--radius-card)] bg-hover px-2 py-0.5 text-left text-caption text-muted" data-testid="conversation-remark-hidden">
+      <EyeOff className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+      <span className="min-w-0 break-words">
+        {who}
+        {at ? <span className="whitespace-nowrap"> · {fmt.dateTime(at, 'short')}</span> : null}
+      </span>
+    </span>
+  );
   return (
     <>
       {mayReveal && !open ? (
+        // «Показать» sits beside the plaque, not on its fill: accent text there is below 4.5:1.
         <button
           type="button"
-          className={cx(plaque, "relative hover:text-fg mobile:after:absolute mobile:after:inset-x-0 mobile:after:-inset-y-3 mobile:after:content-['']")}
+          className="relative inline-flex max-w-full flex-wrap items-center gap-x-2 gap-y-0.5 rounded-[var(--radius-card)] align-middle mobile:after:absolute mobile:after:inset-x-0 mobile:after:-inset-y-3 mobile:after:content-['']"
           onClick={() => reveal(conversationId, remark.id)}
           data-inline-target
           data-testid="conversation-remark-reveal"
         >
-          {label}
-          <span className="shrink-0 font-semibold text-accent-text">{t('conv.show')}</span>
+          {plaque}
+          <span className="shrink-0 text-caption font-semibold text-accent-text">{t('conv.show')}</span>
         </button>
       ) : (
-        <span className={plaque} data-testid="conversation-remark-hidden">
-          {label}
-        </span>
+        <span className="inline-flex max-w-full align-middle">{plaque}</span>
       )}
       {open ? (
-        <span className="mt-1 block rounded-[var(--radius-row)] bg-hover/60 px-2 py-1" data-testid="conversation-remark-revealed">
+        <span ref={opened} className="mt-1 block rounded-[var(--radius-row)] bg-hover/60 px-2 py-1" data-testid="conversation-remark-revealed">
           {text !== undefined ? (
             <>
               <span className="selectable block break-words text-body text-fg">{text}</span>
