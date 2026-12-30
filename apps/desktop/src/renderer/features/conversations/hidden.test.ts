@@ -65,7 +65,8 @@ describe('hidden remarks (ADR-0200 §7)', () => {
     ['author', { ...none, mine: true }, { hide: true, unhide: true, reveal: false }],
     ['MANAGE_RECORDINGS', { ...none, manage: true }, { hide: true, unhide: true, reveal: false }],
     ['workspace owner', { ...none, owner: true }, { hide: false, unhide: true, reveal: true }],
-    ['owner, private room closed to them', { ...none, owner: true, closedRoom: true }, { hide: false, unhide: true, reveal: false }],
+    ['owner, private room closed to them', { ...none, owner: true, closedRoom: true }, { hide: false, unhide: false, reveal: false }],
+    ['owner and author, private room closed to them', { ...none, owner: true, mine: true, closedRoom: true }, { hide: true, unhide: true, reveal: false }],
     ['anyone else', none, { hide: false, unhide: false, reveal: false }],
     ['guest author', { ...none, guest: true, mine: true }, { hide: false, unhide: false, reveal: false }],
   ])('menu: %s', (_who, rights, want) => {

@@ -36,16 +36,17 @@ export interface RemarkRights {
   manage: boolean;
   /** I am the workspace owner. */
   owner: boolean;
-  /** The room is private and «Владелец видит приватное» is off: the owner opens nothing there. */
+  /** The room is private and «Владелец видит приватное» is off: the owner neither opens nor brings back there (403 / 404 of the server). */
   closedRoom: boolean;
 }
 
 export function remarkActions(r: RemarkRights, hidden: boolean): { hide: boolean; unhide: boolean; reveal: boolean } {
   const may = !r.guest && (r.mine || r.manage);
+  const asOwner = !r.guest && r.owner && !r.closedRoom;
   return {
     hide: !hidden && may,
-    unhide: hidden && !r.guest && (may || r.owner),
-    reveal: hidden && !r.guest && r.owner && !r.closedRoom,
+    unhide: hidden && (may || asOwner),
+    reveal: hidden && asOwner,
   };
 }
 
