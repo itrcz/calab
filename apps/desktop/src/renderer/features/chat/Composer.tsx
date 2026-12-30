@@ -2,6 +2,7 @@ import { BillingState, RoomType, type PermissionBits, type Room, type Sticker } 
 import * as Dropdown from '../../components/radix/dropdown-menu';
 import { Camera, CornerUpLeft, FileText, Image as ImageIcon, Paperclip, Pencil, X } from 'lucide-react';
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import { CLOSE_HIT, Checkbox, IconButton, Tip, cx } from '../../components/ui';
 import { asBlock, htmlTableToMarkdown } from '../../lib/markdown/table';
 import { pastedMarkdown } from '../../lib/markdown/clipboard';
@@ -9,7 +10,7 @@ import { t } from '../../i18n';
 import { fmt } from '../../lib/format';
 import { MENTION_EVENT, takeMention, type MentionRequest } from './mentionRequest';
 import { QUOTE_EVENT, takeQuote, withQuote, type QuoteRequest } from './quoteRequest';
-import { INSERT_EVENT, needsEditor, withInserted, type InsertRequest } from './insertRequest';
+import { INSERT_EVENT, needsEditor, typingElsewhere, withInserted, type InsertRequest } from './insertRequest';
 import { type MentionCandidate, applyMention, exactNames, exactRoleNames, filterCandidates, filterSpecial, fromWire, mentionQuery, toWire } from '../../lib/mentions';
 import { can } from '../../lib/permissions';
 import { systemPreview } from '../../lib/recording';
@@ -500,6 +501,8 @@ export function Composer({
     setText(next.text);
     setCaret(next.caret);
     setMentions((m) => new Map([...m, ...f.mentions]));
+    // Typing went on in another field while the server answered: its next Enter must not send this text.
+    if (editorSel === null && typingElsewhere(ref.current)) return;
     if (needsEditor(next.text) && !voice.active) setEditorSel({ start: next.caret, end: next.caret });
     else pendingCaret.current = next.caret; // focused by the layout effect on `text`
   };
@@ -512,7 +515,8 @@ export function Composer({
       const d = (e as CustomEvent<InsertRequest>).detail;
       if (d.key !== key || e.defaultPrevented) return;
       e.preventDefault();
-      takeInsert.current(d.text);
+      // Rendered at once: a second text in the same tick is added to this one, not to the old draft.
+      flushSync(() => takeInsert.current(d.text));
     };
     window.addEventListener(INSERT_EVENT, onInsert);
     return () => window.removeEventListener(INSERT_EVENT, onInsert);

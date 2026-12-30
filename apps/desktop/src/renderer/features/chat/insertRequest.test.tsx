@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { needsEditor, withInserted } from './insertRequest';
+import { insertIntoComposer, needsEditor, visibleText, withInserted } from './insertRequest';
 
 /** CBF-355, ADR-0201: a bot's «insert text» button fills the composer and sends nothing. */
 vi.mock('../../platform', () => ({ platform: { kind: 'electron', app: { log: () => undefined }, menu: {} }, isWeb: false }));
@@ -91,6 +91,13 @@ describe('withInserted', () => {
     expect(withInserted('', 'a\r\n\r\nb').text).toBe('a\n\nb');
   });
 
+  it('drops what the person would not see, keeps emoji, marks of right-to-left text and flags', () => {
+    expect(visibleText('a\u200b\u202eb\u2066c\ufeff\u{E0041}\u{E0142}')).toBe('abc');
+    const flag = '\u{1F3F4}\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}';
+    const seen = `👩\u200d💻 ❤\ufe0f \u200fשלום\n\tда ${flag}`;
+    expect(visibleText(seen)).toBe(seen);
+  });
+
   it('opens the editor for what the field cannot show whole', () => {
     expect(needsEditor(DRAFT)).toBe(false);
     expect(needsEditor('1\n2\n3\n4\n5\n6\n7')).toBe(true);
@@ -163,6 +170,30 @@ describe('the button and the state around it', () => {
     await press('Отправить');
     expect(interact).toHaveBeenCalledTimes(1);
     expect(field().value).toBe('');
+  });
+
+  it('two texts accepted in the same tick are both kept', async () => {
+    await mount(RoomType.TEXT, keyboard());
+    type('моё');
+    act(() => {
+      insertIntoComposer(ME, 'r', 'один');
+      insertIntoComposer(ME, 'r', 'два');
+    });
+    expect(field().value).toBe('моё\n\nодин\n\nдва');
+  });
+
+  it('does not take the focus from another field the person types in by then', async () => {
+    await mount(RoomType.TEXT, keyboard(Array.from({ length: 12 }, () => 'абзац').join('\n')));
+    const search = document.body.appendChild(document.createElement('input'));
+    let accept: (v: unknown) => void = () => undefined;
+    interact.mockReturnValueOnce(new Promise((r) => (accept = r)));
+    await press();
+    search.focus();
+    act(() => accept({ interactionId: 'i' }));
+    await settle();
+    expect(field().value).toContain('абзац');
+    expect(document.activeElement).toBe(search);
+    expect(editor()).toBeNull();
   });
 
   it('waits in the draft when the composer is gone by the answer', async () => {
