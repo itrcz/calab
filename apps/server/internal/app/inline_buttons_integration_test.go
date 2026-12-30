@@ -258,3 +258,73 @@ func TestInlineCallbackTaskRoom(t *testing.T) {
 	o.must(200, "PATCH", "/api/boards/"+board.GetId(), &v1.UpdateBoardRequest{IsPrivate: &private}, nil)
 	bob.must(404, "POST", "/api/messages/"+m.GetId()+"/interactions", interaction(m, "task"), nil)
 }
+
+// ADR-0201: an INSERT_TEXT button carries its text to the readers; a press is an ordinary callback
+// for the bot and posts nothing. A client that does not name the kind is refused.
+func TestInlineInsertText(t *testing.T) {
+	o, bob, ws, room := setupTeam(t)
+	b := createBot(t, o, ws.GetId(), "inline_insert")
+	draft := "Добрый день!\n\nДоговор во вложении.\n\nС уважением, Анна"
+	kb := func(text string, allowed ...string) *v1.InlineKeyboard {
+		return &v1.InlineKeyboard{AllowedUserIds: allowed, Rows: []*v1.InlineKeyboardRow{{Buttons: []*v1.InlineButton{
+			{Id: "send", Label: "Отправить", Data: "draft:v1"},
+			{Id: "fix", Label: "Поправить", Data: "draft:v1", Kind: v1.InlineButtonKind_INLINE_BUTTON_KIND_INSERT_TEXT, Text: text},
+		}}}}
+	}
+	send := "/api/rooms/" + room.GetId() + "/messages"
+	refused := func(k *v1.InlineKeyboard, reason string, used, limit uint64) {
+		t.Helper()
+		st, e := b.apiErrBody("POST", send, &v1.CreateMessageRequest{Content: "x", InlineKeyboard: k})
+		if st != 422 || e.GetCode() != v1.ErrorCode_ERROR_CODE_VALIDATION || e.GetField() != "inlineKeyboard" || e.GetReason() != reason || e.GetUsed() != used || e.GetLimit() != limit {
+			t.Fatalf("want %s %d/%d, got %d %v", reason, used, limit, st, e)
+		}
+	}
+	full := strings.Repeat("я", 4000)
+	refused(kb(""), "BUTTON_TEXT_REQUIRED", 0, 0)
+	refused(kb(full+"я"), "BUTTON_TEXT_TOO_LONG", 4001, 4000)
+	big := kb(full)
+	for _, id := range []string{"b", "c", "d", "e"} {
+		big.Rows = append(big.Rows, &v1.InlineKeyboardRow{Buttons: []*v1.InlineButton{{Id: id, Label: id, Kind: v1.InlineButtonKind_INLINE_BUTTON_KIND_INSERT_TEXT, Text: full}}})
+	}
+	refused(big, "KEYBOARD_TEXT_TOO_LONG", 20000, 16000)
+	inlineMessage(t, b, room.GetId(), kb(full))
+
+	board := createBoard(t, o, ws.GetId(), &v1.CreateBoardRequest{Name: "Letters", Key: "INS"}, 201)
+	task := createTask(t, o, board.GetId(), &v1.CreateTaskRequest{Title: "Letter"}, 201)
+	gb := dialGW(t)
+	gb.identify(b.token)
+	for name, roomID := range map[string]string{"room": room.GetId(), "task": task.GetRoomId(), "dm": openDM(t, bob, b.id, 201).GetRoom().GetId()} {
+		m := inlineMessage(t, b, roomID, kb(draft, bob.id))
+		var seen v1.ListMessagesResponse
+		bob.must(200, "GET", "/api/rooms/"+roomID+"/messages", nil, &seen)
+		before := len(seen.GetMessages())
+		if got := seen.GetMessages()[0]; got.GetId() != m.GetId() || got.GetInlineKeyboard().GetRows()[0].GetButtons()[1].GetText() != draft {
+			t.Fatalf("%s: text is not kept: %v", name, got)
+		}
+		path := "/api/messages/" + m.GetId() + "/interactions"
+		press := func(nonce string, kind v1.InlineButtonKind) *v1.CreateMessageInteractionRequest {
+			return &v1.CreateMessageInteractionRequest{ButtonId: "fix", KeyboardRevision: m.GetKeyboardRevision(), Nonce: m.GetId() + nonce, Kind: kind}
+		}
+		insert := v1.InlineButtonKind_INLINE_BUTTON_KIND_INSERT_TEXT
+		want := 403
+		if name == "dm" {
+			want = 404 // not the person of this DM
+		}
+		o.must(want, "POST", path, press("o", insert), nil)
+		// An old client does not know the kind and names none.
+		if st, e := bob.apiErrBody("POST", path, press("old", v1.InlineButtonKind_INLINE_BUTTON_KIND_UNSPECIFIED)); st != 409 || e.GetReason() != "BUTTON_UNAVAILABLE" {
+			t.Fatalf("%s: old client: %d %v", name, st, e)
+		}
+		bob.must(200, "POST", path, press("new", insert), nil)
+		// The first callback for this message is the accepted press: the refused ones never reached the bot.
+		cb := gb.wait("callback", func(e *v1.DispatchEvent) bool { return e.GetBotCallback().GetMessageId() == m.GetId() }).GetBotCallback()
+		if cb.GetButtonId() != "fix" || cb.GetUserId() != bob.id || cb.GetData() != "draft:v1" {
+			t.Fatalf("%s: callback: %v", name, cb)
+		}
+		var after v1.ListMessagesResponse
+		bob.must(200, "GET", "/api/rooms/"+roomID+"/messages", nil, &after)
+		if len(after.GetMessages()) != before {
+			t.Fatalf("%s: a press posted a message", name)
+		}
+	}
+}

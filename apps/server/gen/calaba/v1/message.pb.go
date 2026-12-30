@@ -124,6 +124,12 @@ const (
 	// (POST /api/messages/{id}/buttons/{buttonId}/contact). Pressing it through /interactions is
 	// 409 BUTTON_UNAVAILABLE.
 	InlineButtonKind_INLINE_BUTTON_KIND_REQUEST_CONTACT InlineButtonKind = 1
+	// "Insert text" (ADR-0201): the client presses it through /interactions like a callback button
+	// (with this kind in the request) and, once accepted, puts `text` into the composer of the room
+	// the message is in. Nothing is posted: the person edits and sends it. The bot gets BOT_CALLBACK.
+	// Sending or editing the message: 422 VALIDATION, reason BUTTON_TEXT_REQUIRED (blank text),
+	// BUTTON_TEXT_TOO_LONG or KEYBOARD_TEXT_TOO_LONG (used and limit in characters).
+	InlineButtonKind_INLINE_BUTTON_KIND_INSERT_TEXT InlineButtonKind = 2
 )
 
 // Enum value maps for InlineButtonKind.
@@ -131,10 +137,12 @@ var (
 	InlineButtonKind_name = map[int32]string{
 		0: "INLINE_BUTTON_KIND_UNSPECIFIED",
 		1: "INLINE_BUTTON_KIND_REQUEST_CONTACT",
+		2: "INLINE_BUTTON_KIND_INSERT_TEXT",
 	}
 	InlineButtonKind_value = map[string]int32{
 		"INLINE_BUTTON_KIND_UNSPECIFIED":     0,
 		"INLINE_BUTTON_KIND_REQUEST_CONTACT": 1,
+		"INLINE_BUTTON_KIND_INSERT_TEXT":     2,
 	}
 )
 
@@ -2495,7 +2503,11 @@ type InlineButton struct {
 	// REQUEST_CONTACT only: the contact fields the bot asks for, one or both, no repeats.
 	Fields []ContactField `protobuf:"varint,6,rep,packed,name=fields,proto3,enum=calaba.v1.ContactField" json:"fields,omitempty"`
 	// REQUEST_CONTACT only: why the bot asks, shown to the person; at most 120 characters.
-	Reason        string `protobuf:"bytes,7,opt,name=reason,proto3" json:"reason,omitempty"`
+	Reason string `protobuf:"bytes,7,opt,name=reason,proto3" json:"reason,omitempty"`
+	// INSERT_TEXT only (ADR-0201): what the press puts into the composer, 1..4000 characters and at
+	// most 16000 over the whole keyboard; line breaks are kept, other control characters except a tab
+	// are refused. Public like the rest of the keyboard: every reader of the message gets it.
+	Text          string `protobuf:"bytes,8,opt,name=text,proto3" json:"text,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2579,6 +2591,13 @@ func (x *InlineButton) GetReason() string {
 	return ""
 }
 
+func (x *InlineButton) GetText() string {
+	if x != nil {
+		return x.Text
+	}
+	return ""
+}
+
 // POST /api/messages/{id}/interactions (people only; VIEW_ROOM and SEND_MESSAGES).
 // A retry with the same actor + nonce returns the original receipt; never repeats delivery.
 type CreateMessageInteractionRequest struct {
@@ -2586,8 +2605,12 @@ type CreateMessageInteractionRequest struct {
 	ButtonId         string                 `protobuf:"bytes,1,opt,name=button_id,json=buttonId,proto3" json:"button_id,omitempty"`
 	KeyboardRevision uint64                 `protobuf:"varint,2,opt,name=keyboard_revision,json=keyboardRevision,proto3" json:"keyboard_revision,omitempty"`
 	Nonce            string                 `protobuf:"bytes,3,opt,name=nonce,proto3" json:"nonce,omitempty"` // required, 1..64 bytes; reuse on network retries
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// The button's kind as the client knows it; must match the saved one, otherwise 409
+	// BUTTON_UNAVAILABLE. A client that does not know a kind sees it as a callback button and sends
+	// nothing here: its press is refused instead of reaching the bot as a plain callback (ADR-0201).
+	Kind          InlineButtonKind `protobuf:"varint,4,opt,name=kind,proto3,enum=calaba.v1.InlineButtonKind" json:"kind,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *CreateMessageInteractionRequest) Reset() {
@@ -2639,6 +2662,13 @@ func (x *CreateMessageInteractionRequest) GetNonce() string {
 		return x.Nonce
 	}
 	return ""
+}
+
+func (x *CreateMessageInteractionRequest) GetKind() InlineButtonKind {
+	if x != nil {
+		return x.Kind
+	}
+	return InlineButtonKind_INLINE_BUTTON_KIND_UNSPECIFIED
 }
 
 type CreateMessageInteractionResponse struct {
@@ -3326,7 +3356,7 @@ const file_calaba_v1_message_proto_rawDesc = "" +
 	"\x04rows\x18\x01 \x03(\v2\x1c.calaba.v1.InlineKeyboardRowR\x04rows\x12(\n" +
 	"\x10allowed_user_ids\x18\x02 \x03(\tR\x0eallowedUserIds\"F\n" +
 	"\x11InlineKeyboardRow\x121\n" +
-	"\abuttons\x18\x01 \x03(\v2\x17.calaba.v1.InlineButtonR\abuttons\"\xde\x01\n" +
+	"\abuttons\x18\x01 \x03(\v2\x17.calaba.v1.InlineButtonR\abuttons\"\xf2\x01\n" +
 	"\fInlineButton\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +
 	"\x05label\x18\x02 \x01(\tR\x05label\x12\x12\n" +
@@ -3334,11 +3364,13 @@ const file_calaba_v1_message_proto_rawDesc = "" +
 	"\bdisabled\x18\x04 \x01(\bR\bdisabled\x12/\n" +
 	"\x04kind\x18\x05 \x01(\x0e2\x1b.calaba.v1.InlineButtonKindR\x04kind\x12/\n" +
 	"\x06fields\x18\x06 \x03(\x0e2\x17.calaba.v1.ContactFieldR\x06fields\x12\x16\n" +
-	"\x06reason\x18\a \x01(\tR\x06reason\"\x81\x01\n" +
+	"\x06reason\x18\a \x01(\tR\x06reason\x12\x12\n" +
+	"\x04text\x18\b \x01(\tR\x04text\"\xb2\x01\n" +
 	"\x1fCreateMessageInteractionRequest\x12\x1b\n" +
 	"\tbutton_id\x18\x01 \x01(\tR\bbuttonId\x12+\n" +
 	"\x11keyboard_revision\x18\x02 \x01(\x04R\x10keyboardRevision\x12\x14\n" +
-	"\x05nonce\x18\x03 \x01(\tR\x05nonce\"I\n" +
+	"\x05nonce\x18\x03 \x01(\tR\x05nonce\x12/\n" +
+	"\x04kind\x18\x04 \x01(\x0e2\x1b.calaba.v1.InlineButtonKindR\x04kind\"I\n" +
 	" CreateMessageInteractionResponse\x12%\n" +
 	"\x0einteraction_id\x18\x01 \x01(\tR\rinteractionId\"\xca\x02\n" +
 	"\vBotCallback\x12\x0e\n" +
@@ -3390,10 +3422,11 @@ const file_calaba_v1_message_proto_rawDesc = "" +
 	"\x13MESSAGE_KIND_SYSTEM\x10\x01*b\n" +
 	"\x14AutorecordSkipReason\x12&\n" +
 	"\"AUTORECORD_SKIP_REASON_UNSPECIFIED\x10\x00\x12\"\n" +
-	"\x1eAUTORECORD_SKIP_REASON_NO_SLOT\x10\x01*^\n" +
+	"\x1eAUTORECORD_SKIP_REASON_NO_SLOT\x10\x01*\x82\x01\n" +
 	"\x10InlineButtonKind\x12\"\n" +
 	"\x1eINLINE_BUTTON_KIND_UNSPECIFIED\x10\x00\x12&\n" +
-	"\"INLINE_BUTTON_KIND_REQUEST_CONTACT\x10\x01*_\n" +
+	"\"INLINE_BUTTON_KIND_REQUEST_CONTACT\x10\x01\x12\"\n" +
+	"\x1eINLINE_BUTTON_KIND_INSERT_TEXT\x10\x02*_\n" +
 	"\fContactField\x12\x1d\n" +
 	"\x19CONTACT_FIELD_UNSPECIFIED\x10\x00\x12\x17\n" +
 	"\x13CONTACT_FIELD_PHONE\x10\x01\x12\x17\n" +
@@ -3513,19 +3546,20 @@ var file_calaba_v1_message_proto_depIdxs = []int32{
 	36, // 42: calaba.v1.InlineKeyboardRow.buttons:type_name -> calaba.v1.InlineButton
 	2,  // 43: calaba.v1.InlineButton.kind:type_name -> calaba.v1.InlineButtonKind
 	3,  // 44: calaba.v1.InlineButton.fields:type_name -> calaba.v1.ContactField
-	45, // 45: calaba.v1.BotCallback.created_at:type_name -> google.protobuf.Timestamp
-	3,  // 46: calaba.v1.ShareContactResponse.fields:type_name -> calaba.v1.ContactField
-	4,  // 47: calaba.v1.ShareContactResponse.message:type_name -> calaba.v1.Message
-	45, // 48: calaba.v1.ContactShared.shared_at:type_name -> google.protobuf.Timestamp
-	3,  // 49: calaba.v1.ContactShared.fields:type_name -> calaba.v1.ContactField
-	43, // 50: calaba.v1.ListBotContactSharesResponse.entries:type_name -> calaba.v1.BotContactShareEntry
-	3,  // 51: calaba.v1.BotContactShareEntry.fields:type_name -> calaba.v1.ContactField
-	45, // 52: calaba.v1.BotContactShareEntry.shared_at:type_name -> google.protobuf.Timestamp
-	53, // [53:53] is the sub-list for method output_type
-	53, // [53:53] is the sub-list for method input_type
-	53, // [53:53] is the sub-list for extension type_name
-	53, // [53:53] is the sub-list for extension extendee
-	0,  // [0:53] is the sub-list for field type_name
+	2,  // 45: calaba.v1.CreateMessageInteractionRequest.kind:type_name -> calaba.v1.InlineButtonKind
+	45, // 46: calaba.v1.BotCallback.created_at:type_name -> google.protobuf.Timestamp
+	3,  // 47: calaba.v1.ShareContactResponse.fields:type_name -> calaba.v1.ContactField
+	4,  // 48: calaba.v1.ShareContactResponse.message:type_name -> calaba.v1.Message
+	45, // 49: calaba.v1.ContactShared.shared_at:type_name -> google.protobuf.Timestamp
+	3,  // 50: calaba.v1.ContactShared.fields:type_name -> calaba.v1.ContactField
+	43, // 51: calaba.v1.ListBotContactSharesResponse.entries:type_name -> calaba.v1.BotContactShareEntry
+	3,  // 52: calaba.v1.BotContactShareEntry.fields:type_name -> calaba.v1.ContactField
+	45, // 53: calaba.v1.BotContactShareEntry.shared_at:type_name -> google.protobuf.Timestamp
+	54, // [54:54] is the sub-list for method output_type
+	54, // [54:54] is the sub-list for method input_type
+	54, // [54:54] is the sub-list for extension type_name
+	54, // [54:54] is the sub-list for extension extendee
+	0,  // [0:54] is the sub-list for field type_name
 }
 
 func init() { file_calaba_v1_message_proto_init() }
