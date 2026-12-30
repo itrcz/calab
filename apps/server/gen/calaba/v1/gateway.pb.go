@@ -4205,7 +4205,13 @@ type WorkspaceSnapshot struct {
 	CrrAvailable bool `protobuf:"varint,25,opt,name=crr_available,json=crrAvailable,proto3" json:"crr_available,omitempty"`
 	// RAG over the archive (ADR-0186 §8) runs in this workspace: crr_available and the deployment's
 	// CRR_RAG with the workspace in CRR_WORKSPACES. Clients show «Спросить» in «Переговоры» only then.
-	RagAvailable  bool `protobuf:"varint,27,opt,name=rag_available,json=ragAvailable,proto3" json:"rag_available,omitempty"`
+	RagAvailable bool `protobuf:"varint,27,opt,name=rag_available,json=ragAvailable,proto3" json:"rag_available,omitempty"`
+	// Meeting recordings of this workspace are conversations (ADR-0200): the deployment's
+	// CRR_ENABLED and CRR_MANUAL cover it. «Запись встречи» and the autorecord then need a plan
+	// with PlanLimits.continuous_recording (Business only; without it clients offer no recording),
+	// the result is in «Переговоры» of the room — temporary rooms included — and the chat gets one
+	// line (RecordingCard.conversation_id). False: the older path (ADR-0025).
+	CrrMeetings   bool `protobuf:"varint,29,opt,name=crr_meetings,json=crrMeetings,proto3" json:"crr_meetings,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4432,6 +4438,13 @@ func (x *WorkspaceSnapshot) GetCrrAvailable() bool {
 func (x *WorkspaceSnapshot) GetRagAvailable() bool {
 	if x != nil {
 		return x.RagAvailable
+	}
+	return false
+}
+
+func (x *WorkspaceSnapshot) GetCrrMeetings() bool {
+	if x != nil {
+		return x.CrrMeetings
 	}
 	return false
 }
@@ -9055,7 +9068,7 @@ const file_calaba_v1_gateway_proto_rawDesc = "" +
 	"\aroom_id\x18\x01 \x01(\tR\x06roomId\x12/\n" +
 	"\x14last_read_message_id\x18\x02 \x01(\tR\x11lastReadMessageId\x12!\n" +
 	"\funread_count\x18\x03 \x01(\rR\vunreadCount\x12#\n" +
-	"\rmention_count\x18\x04 \x01(\rR\fmentionCount\"\xd3\r\n" +
+	"\rmention_count\x18\x04 \x01(\rR\fmentionCount\"\xf6\r\n" +
 	"\x11WorkspaceSnapshot\x122\n" +
 	"\tworkspace\x18\x01 \x01(\v2\x14.calaba.v1.WorkspaceR\tworkspace\x12,\n" +
 	"\x04role\x18\x02 \x01(\x0e2\x18.calaba.v1.WorkspaceRoleR\x04role\x12%\n" +
@@ -9092,7 +9105,8 @@ const file_calaba_v1_gateway_proto_rawDesc = "" +
 	"\x17board_project_favorites\x18\x1a \x03(\v2\x1f.calaba.v1.BoardProjectFavoriteR\x15boardProjectFavorites\x12Q\n" +
 	"\x15board_project_folders\x18\x1c \x03(\v2\x1d.calaba.v1.BoardProjectFolderR\x13boardProjectFolders\x12#\n" +
 	"\rcrr_available\x18\x19 \x01(\bR\fcrrAvailable\x12#\n" +
-	"\rrag_available\x18\x1b \x01(\bR\fragAvailable\x1a>\n" +
+	"\rrag_available\x18\x1b \x01(\bR\fragAvailable\x12!\n" +
+	"\fcrr_meetings\x18\x1d \x01(\bR\vcrrMeetings\x1a>\n" +
 	"\x10PermissionsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\x04R\x05value:\x028\x01\x1a]\n" +

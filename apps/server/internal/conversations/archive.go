@@ -48,6 +48,18 @@ func (s *Service) ArchiveRoutes(mux httpx.Router, wrap func(http.Handler) http.H
 	mux.Handle("GET /api/conversations/{id}", wrap(httpx.HandlerFunc(s.getConversation)))
 	mux.Handle("GET /api/conversations/{id}/remarks/{rid}/audio", wrap(httpx.HandlerFunc(s.remarkAudio)))
 	mux.Handle("DELETE /api/conversations/{id}", wrap(httpx.HandlerFunc(s.deleteConversation)))
+	// The contract of ADR-0200 (CBF-353 S1): registered and classified, not implemented yet.
+	// §7, hidden remarks — stage S2; §8, the file of a migrated meeting recording — stage S7.
+	mux.Handle("POST /api/conversations/{id}/remarks/{rid}/hide", wrap(httpx.HandlerFunc(notImplemented)))
+	mux.Handle("DELETE /api/conversations/{id}/remarks/{rid}/hide", wrap(httpx.HandlerFunc(notImplemented)))
+	mux.Handle("GET /api/conversations/{id}/remarks/{rid}/hidden", wrap(httpx.HandlerFunc(notImplemented)))
+	mux.Handle("GET /api/conversations/{id}/audio", wrap(httpx.HandlerFunc(notImplemented)))
+}
+
+// notImplemented answers 501 on a route whose contract is fixed and whose stage has not landed.
+// It reads nothing and says nothing of the conversation, whoever asks.
+func notImplemented(http.ResponseWriter, *http.Request) error {
+	return httpx.Coded(http.StatusNotImplemented, v1.ErrorCode_ERROR_CODE_UNAVAILABLE, "not implemented yet")
 }
 
 // args collects a statement's arguments.

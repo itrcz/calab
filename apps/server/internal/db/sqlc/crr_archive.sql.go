@@ -71,7 +71,7 @@ func (q *Queries) CrrConversationWorkspace(ctx context.Context, id uuid.UUID) (u
 }
 
 const crrConversationsByIDs = `-- name: CrrConversationsByIDs :many
-SELECT id, workspace_id, room_id, started_at, ended_at, last_speech_at, speech_ms, participant_ids, has_external, status, summary, summary_model, transcript_text, audio_deleted_at, deleted_at, deleted_by, created_at, attempts, next_at, chunked_at FROM crr_conversations WHERE id = ANY ($1::uuid[])
+SELECT id, workspace_id, room_id, started_at, ended_at, last_speech_at, speech_ms, participant_ids, has_external, status, summary, summary_model, transcript_text, audio_deleted_at, deleted_at, deleted_by, created_at, attempts, next_at, chunked_at, kind, session_id FROM crr_conversations WHERE id = ANY ($1::uuid[])
 `
 
 func (q *Queries) CrrConversationsByIDs(ctx context.Context, ids []uuid.UUID) ([]CrrConversation, error) {
@@ -104,6 +104,8 @@ func (q *Queries) CrrConversationsByIDs(ctx context.Context, ids []uuid.UUID) ([
 			&i.Attempts,
 			&i.NextAt,
 			&i.ChunkedAt,
+			&i.Kind,
+			&i.SessionID,
 		); err != nil {
 			return nil, err
 		}
@@ -142,7 +144,7 @@ func (q *Queries) CrrDeletedConversations(ctx context.Context, lim int32) ([]uui
 }
 
 const crrGetConversation = `-- name: CrrGetConversation :one
-SELECT id, workspace_id, room_id, started_at, ended_at, last_speech_at, speech_ms, participant_ids, has_external, status, summary, summary_model, transcript_text, audio_deleted_at, deleted_at, deleted_by, created_at, attempts, next_at, chunked_at FROM crr_conversations WHERE id = $1 AND deleted_at IS NULL
+SELECT id, workspace_id, room_id, started_at, ended_at, last_speech_at, speech_ms, participant_ids, has_external, status, summary, summary_model, transcript_text, audio_deleted_at, deleted_at, deleted_by, created_at, attempts, next_at, chunked_at, kind, session_id FROM crr_conversations WHERE id = $1 AND deleted_at IS NULL
 `
 
 func (q *Queries) CrrGetConversation(ctx context.Context, id uuid.UUID) (CrrConversation, error) {
@@ -169,6 +171,8 @@ func (q *Queries) CrrGetConversation(ctx context.Context, id uuid.UUID) (CrrConv
 		&i.Attempts,
 		&i.NextAt,
 		&i.ChunkedAt,
+		&i.Kind,
+		&i.SessionID,
 	)
 	return i, err
 }

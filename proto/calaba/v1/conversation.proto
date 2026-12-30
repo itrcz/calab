@@ -24,6 +24,22 @@ enum ConversationStatus {
   CONVERSATION_STATUS_FAILED = 4;
 }
 
+// What a conversation is a recording of (ADR-0200 §1). Every recording of a room's voice is a
+// conversation; the kind decides who reads it (conversations.Bound) and how the archive labels it.
+enum ConversationKind {
+  // An older server; clients read it as CONTINUOUS.
+  CONVERSATION_KIND_UNSPECIFIED = 0;
+  // Continuous recording of a permanent room (ADR-0181): a participant reads what was spoken
+  // while they were in the voice.
+  CONVERSATION_KIND_CONTINUOUS = 1;
+  // A meeting recording started by a person («Запись встречи»; label «Ручная запись»): whoever
+  // was in the call while it was recorded reads it whole (ADR-0200 §2).
+  CONVERSATION_KIND_MANUAL = 2;
+  // A meeting recording started by the autorecord of a temporary room (label «Автозапись»); read
+  // like MANUAL.
+  CONVERSATION_KIND_MEETING_AUTO = 3;
+}
+
 // What the caller may read of a conversation.
 enum ConversationAccess {
   CONVERSATION_ACCESS_UNSPECIFIED = 0;
@@ -77,14 +93,22 @@ message Conversation {
   // §9: the nickname in the workspace, else the display name; «Удалённый аккаунт»). Lists and
   // GET only, not ROOM_CONVERSATION.
   repeated string participant_names = 15;
+  // What it is a recording of (ADR-0200 §1). Set in lists, GET, search hits and ROOM_CONVERSATION.
+  ConversationKind kind = 16;
+  // MANUAL / MEETING_AUTO, FULL only: a meeting recording made before ADR-0200 and migrated into
+  // the archive still keeps its one audio file — GET /api/conversations/{id}/audio answers. Its
+  // remarks have no audio of their own (has_audio = false). False once the file's term has passed.
+  bool has_file_audio = 17;
 }
 
 message ConversationRemark {
   string id = 1;
-  // The author; empty for a phone line or a deleted account.
+  // The author; empty for a phone line, a deleted account or a speaker of a migrated meeting
+  // recording who was matched to nobody.
   string user_id = 2;
   // The author's label as the transcript has it: the nickname in the workspace, else the display
-  // name; «Абонент по телефону», «Удалённый аккаунт».
+  // name; «Абонент по телефону», «Удалённый аккаунт»; «Спикер N» for an unmatched speaker of a
+  // migrated meeting recording (ADR-0200 §8).
   string name = 3;
   google.protobuf.Timestamp started_at = 4;
   int32 duration_ms = 5;
@@ -92,7 +116,39 @@ message ConversationRemark {
   RemarkStatus status = 7;
   // GET /api/conversations/{id}/remarks/{rid}/audio answers (Ogg/Opus).
   bool has_audio = 8;
+  // The remark is hidden (ADR-0200 §7): text is empty and has_audio is false in every response
+  // but GET /api/conversations/{id}/remarks/{rid}/hidden; the author, the time and the duration
+  // stay, so the course of the talk reads. status is what it was. The hidden text never goes to a
+  // client by any other route, event, search hit or answer.
+  bool hidden = 9;
+  // hidden only: who hid it (empty when that account is gone), their label as the transcript
+  // names people, and when.
+  string hidden_by = 10;
+  string hidden_by_name = 11;
+  google.protobuf.Timestamp hidden_at = 12;
 }
+
+// POST /api/conversations/{id}/remarks/{rid}/hide → 204: hide a remark; DELETE of the same path
+// → 204: bring it back. Both idempotent, no body (ADR-0200 §7). Hide: the author — their own
+// remark while they read it; MANAGE_RECORDINGS in the room — any. Bring back: the same people and
+// the workspace owner. People only: never a guest, a bot (as itself or on behalf) or an agent.
+// 404 when the caller reads nothing of the conversation or the remark is not among what they
+// read; 403 FORBIDDEN when they read it but may not hide it. Everyone who sees the conversation
+// gets ROOM_CONVERSATION with remarks_changed.
+//
+// GET /api/conversations/{id}/remarks/{rid}/hidden: the text of a hidden remark, for the
+// workspace owner alone and only where the owner reads the conversation (a private room: with
+// «Владелец видит приватное»); anyone else, and a remark that is not hidden — 404. Cache-Control:
+// no-store. The text only: remark.has_audio is false, the audio of a hidden remark is given to
+// nobody. Every call is journaled (remark_reveal) without the text.
+message GetHiddenRemarkResponse {
+  // The remark with its text; hidden, hidden_by and hidden_at stay set.
+  ConversationRemark remark = 1;
+}
+
+// GET /api/conversations/{id}/audio: the one audio file of a migrated meeting recording
+// (Conversation.has_file_audio; ADR-0200 §8) — FULL access only, people only (never a bot or an
+// agent); 404 otherwise, and for every conversation recorded by remarks. Range requests work.
 
 // GET /api/rooms/{id}/conversations?before=<conversation id>&limit=<1..100, default 30>
 // &from=<RFC 3339>&to=<RFC 3339>&people=<user id,…>: the room's conversations the caller sees,
@@ -111,7 +167,8 @@ message GetConversationResponse {
   repeated ConversationRemark remarks = 2;
 }
 
-// A conversation of a room was opened, closed, summarized, lost its audio or was deleted
+// A conversation of a room was opened, closed, summarized, lost its audio, was deleted, or a
+// remark of it was hidden or brought back (remarks_changed, ADR-0200 §7)
 // (ADR-0181 §11): to those who may see it — VIEW_CONVERSATIONS or MANAGE_RECORDINGS in the room,
 // and its participants (never guests or bots). conversation carries the times and the status
 // only (access TIMES, no people or text) — to a participant without either right who heard every
@@ -128,6 +185,11 @@ message RoomConversation {
   // the times, and only for a person's deletion of the conversation or of its audio — never its
   // opening, closing or summary, which would tell them when it went on without them (ADR-0181 §6.4).
   repeated string partial_audience = 5;
+  // A remark was hidden or brought back (ADR-0200 §7). Neither the remark's id nor any text: a
+  // client that shows the conversation asks GET /api/conversations/{id} again and drops what it
+  // keeps of it (search results, a hidden text the owner opened). Goes to the same people as a
+  // deletion: who reads everything, audience and partial_audience.
+  bool remarks_changed = 6;
 }
 
 // POST /api/conversations/search (ADR-0186, step 1: by words): chunks of conversations — remarks

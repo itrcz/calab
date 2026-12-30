@@ -173,7 +173,7 @@ WITH ws AS (
 UPDATE crr_phrases c SET asr_status = 'leased', asr_attempts = c.asr_attempts + 1,
     asr_lease_until = now() + make_interval(secs => $1::float8)
 FROM pick WHERE c.id = pick.id AND c.started_at = pick.started_at
-RETURNING c.id, c.conversation_id, c.workspace_id, c.room_id, c.author_user_id, c.author_kind, c.sip_label, c.track_sid, c.started_at, c.duration_ms, c.blob_key, c.bytes, c.asr_status, c.asr_suspect, c.asr_attempts, c.asr_next_at, c.asr_lease_until, c.text, c.asr_model, c.created_at
+RETURNING c.id, c.conversation_id, c.workspace_id, c.room_id, c.author_user_id, c.author_kind, c.sip_label, c.track_sid, c.started_at, c.duration_ms, c.blob_key, c.bytes, c.asr_status, c.asr_suspect, c.asr_attempts, c.asr_next_at, c.asr_lease_until, c.text, c.asr_model, c.created_at, c.hidden_at, c.hidden_by, c.speaker_label
 `
 
 type CrrClaimPhrasesParams struct {
@@ -215,6 +215,9 @@ func (q *Queries) CrrClaimPhrases(ctx context.Context, arg CrrClaimPhrasesParams
 			&i.Text,
 			&i.AsrModel,
 			&i.CreatedAt,
+			&i.HiddenAt,
+			&i.HiddenBy,
+			&i.SpeakerLabel,
 		); err != nil {
 			return nil, err
 		}
@@ -235,7 +238,7 @@ WHERE c.id IN (
     LIMIT $2
     FOR UPDATE SKIP LOCKED
 )
-RETURNING c.id, c.workspace_id, c.room_id, c.started_at, c.ended_at, c.last_speech_at, c.speech_ms, c.participant_ids, c.has_external, c.status, c.summary, c.summary_model, c.transcript_text, c.audio_deleted_at, c.deleted_at, c.deleted_by, c.created_at, c.attempts, c.next_at, c.chunked_at
+RETURNING c.id, c.workspace_id, c.room_id, c.started_at, c.ended_at, c.last_speech_at, c.speech_ms, c.participant_ids, c.has_external, c.status, c.summary, c.summary_model, c.transcript_text, c.audio_deleted_at, c.deleted_at, c.deleted_by, c.created_at, c.attempts, c.next_at, c.chunked_at, c.kind, c.session_id
 `
 
 type CrrClaimSummariesParams struct {
@@ -274,6 +277,8 @@ func (q *Queries) CrrClaimSummaries(ctx context.Context, arg CrrClaimSummariesPa
 			&i.Attempts,
 			&i.NextAt,
 			&i.ChunkedAt,
+			&i.Kind,
+			&i.SessionID,
 		); err != nil {
 			return nil, err
 		}
@@ -393,7 +398,7 @@ func (q *Queries) CrrConversationAudio(ctx context.Context, ids []uuid.UUID) ([]
 }
 
 const crrConversationNear = `-- name: CrrConversationNear :one
-SELECT id, workspace_id, room_id, started_at, ended_at, last_speech_at, speech_ms, participant_ids, has_external, status, summary, summary_model, transcript_text, audio_deleted_at, deleted_at, deleted_by, created_at, attempts, next_at, chunked_at FROM crr_conversations
+SELECT id, workspace_id, room_id, started_at, ended_at, last_speech_at, speech_ms, participant_ids, has_external, status, summary, summary_model, transcript_text, audio_deleted_at, deleted_at, deleted_by, created_at, attempts, next_at, chunked_at, kind, session_id FROM crr_conversations
 WHERE room_id = $1 AND deleted_at IS NULL
   AND started_at <= $2::timestamptz + make_interval(secs => $3::float8)
   AND last_speech_at >= $4::timestamptz - make_interval(secs => $3::float8)
@@ -439,12 +444,14 @@ func (q *Queries) CrrConversationNear(ctx context.Context, arg CrrConversationNe
 		&i.Attempts,
 		&i.NextAt,
 		&i.ChunkedAt,
+		&i.Kind,
+		&i.SessionID,
 	)
 	return i, err
 }
 
 const crrConversationPhrases = `-- name: CrrConversationPhrases :many
-SELECT id, conversation_id, workspace_id, room_id, author_user_id, author_kind, sip_label, track_sid, started_at, duration_ms, blob_key, bytes, asr_status, asr_suspect, asr_attempts, asr_next_at, asr_lease_until, text, asr_model, created_at FROM crr_phrases WHERE conversation_id = $1 ORDER BY started_at, id
+SELECT id, conversation_id, workspace_id, room_id, author_user_id, author_kind, sip_label, track_sid, started_at, duration_ms, blob_key, bytes, asr_status, asr_suspect, asr_attempts, asr_next_at, asr_lease_until, text, asr_model, created_at, hidden_at, hidden_by, speaker_label FROM crr_phrases WHERE conversation_id = $1 ORDER BY started_at, id
 `
 
 func (q *Queries) CrrConversationPhrases(ctx context.Context, conversationID uuid.UUID) ([]CrrPhrase, error) {
@@ -477,6 +484,9 @@ func (q *Queries) CrrConversationPhrases(ctx context.Context, conversationID uui
 			&i.Text,
 			&i.AsrModel,
 			&i.CreatedAt,
+			&i.HiddenAt,
+			&i.HiddenBy,
+			&i.SpeakerLabel,
 		); err != nil {
 			return nil, err
 		}
@@ -864,7 +874,7 @@ const crrInsertConversation = `-- name: CrrInsertConversation :one
 INSERT INTO crr_conversations (workspace_id, room_id, started_at, last_speech_at, status, ended_at)
 VALUES ($1, $2, $3, $4,
         $5, $6)
-RETURNING id, workspace_id, room_id, started_at, ended_at, last_speech_at, speech_ms, participant_ids, has_external, status, summary, summary_model, transcript_text, audio_deleted_at, deleted_at, deleted_by, created_at, attempts, next_at, chunked_at
+RETURNING id, workspace_id, room_id, started_at, ended_at, last_speech_at, speech_ms, participant_ids, has_external, status, summary, summary_model, transcript_text, audio_deleted_at, deleted_at, deleted_by, created_at, attempts, next_at, chunked_at, kind, session_id
 `
 
 type CrrInsertConversationParams struct {
@@ -907,6 +917,8 @@ func (q *Queries) CrrInsertConversation(ctx context.Context, arg CrrInsertConver
 		&i.Attempts,
 		&i.NextAt,
 		&i.ChunkedAt,
+		&i.Kind,
+		&i.SessionID,
 	)
 	return i, err
 }
@@ -1109,7 +1121,7 @@ func (q *Queries) CrrMarkAudioDeleted(ctx context.Context, ids []uuid.UUID) erro
 }
 
 const crrOpenConversationOf = `-- name: CrrOpenConversationOf :one
-SELECT id, workspace_id, room_id, started_at, ended_at, last_speech_at, speech_ms, participant_ids, has_external, status, summary, summary_model, transcript_text, audio_deleted_at, deleted_at, deleted_by, created_at, attempts, next_at, chunked_at FROM crr_conversations WHERE room_id = $1 AND status = 'open'
+SELECT id, workspace_id, room_id, started_at, ended_at, last_speech_at, speech_ms, participant_ids, has_external, status, summary, summary_model, transcript_text, audio_deleted_at, deleted_at, deleted_by, created_at, attempts, next_at, chunked_at, kind, session_id FROM crr_conversations WHERE room_id = $1 AND status = 'open'
 `
 
 func (q *Queries) CrrOpenConversationOf(ctx context.Context, roomID uuid.UUID) (CrrConversation, error) {
@@ -1136,6 +1148,8 @@ func (q *Queries) CrrOpenConversationOf(ctx context.Context, roomID uuid.UUID) (
 		&i.Attempts,
 		&i.NextAt,
 		&i.ChunkedAt,
+		&i.Kind,
+		&i.SessionID,
 	)
 	return i, err
 }
@@ -1553,7 +1567,7 @@ func (q *Queries) CrrSummaryRetry(ctx context.Context, arg CrrSummaryRetryParams
 }
 
 const crrTranscribed = `-- name: CrrTranscribed :many
-SELECT c.id, c.workspace_id, c.room_id, c.started_at, c.ended_at, c.last_speech_at, c.speech_ms, c.participant_ids, c.has_external, c.status, c.summary, c.summary_model, c.transcript_text, c.audio_deleted_at, c.deleted_at, c.deleted_by, c.created_at, c.attempts, c.next_at, c.chunked_at FROM crr_conversations c
+SELECT c.id, c.workspace_id, c.room_id, c.started_at, c.ended_at, c.last_speech_at, c.speech_ms, c.participant_ids, c.has_external, c.status, c.summary, c.summary_model, c.transcript_text, c.audio_deleted_at, c.deleted_at, c.deleted_by, c.created_at, c.attempts, c.next_at, c.chunked_at, c.kind, c.session_id FROM crr_conversations c
 WHERE c.status = 'transcribing'
   AND NOT EXISTS (SELECT 1 FROM crr_phrases p WHERE p.conversation_id = c.id AND p.asr_status IN ('pending', 'leased'))
 ORDER BY c.last_speech_at
@@ -1591,6 +1605,8 @@ func (q *Queries) CrrTranscribed(ctx context.Context, lim int32) ([]CrrConversat
 			&i.Attempts,
 			&i.NextAt,
 			&i.ChunkedAt,
+			&i.Kind,
+			&i.SessionID,
 		); err != nil {
 			return nil, err
 		}

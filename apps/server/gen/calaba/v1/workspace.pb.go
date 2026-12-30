@@ -1632,8 +1632,11 @@ func (x *UpdateWorkspaceRequest) GetEmployeeRoleId() string {
 
 // One entry of the recording journal (ADR-0181 §6.6). kind: "workspace_key", "default_new_rooms",
 // "retention", "meeting_autorecord" (the workspace's), "room" (Room.continuous_recording),
-// "room_meeting_autorecord", "grant" (VIEW_CONVERSATIONS given or taken). before / after: JSON of
-// the changed values (absent = none).
+// "room_meeting_autorecord", "grant" (VIEW_CONVERSATIONS given or taken), "conversation_delete",
+// "conversation_audio_delete"; "remark_hide", "remark_unhide", "remark_reveal" (ADR-0200 §7: a
+// remark hidden, brought back, or its hidden text opened by the owner — after is
+// {"conversation_id", "remark_id"}, never the text). before / after: JSON of the changed values
+// (absent = none).
 type RecordingPolicyLogEntry struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`

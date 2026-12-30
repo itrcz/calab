@@ -949,10 +949,19 @@ type CrrConversation struct {
 	Attempts       int16
 	NextAt         *time.Time
 	ChunkedAt      *time.Time
+	Kind           string
+	SessionID      *uuid.UUID
 }
 
 type CrrEmptyBackfill struct {
 	ConversationID uuid.UUID
+}
+
+type CrrLegacyRecording struct {
+	RecordingID    uuid.UUID
+	ConversationID *uuid.UUID
+	FileID         *uuid.UUID
+	MigratedAt     time.Time
 }
 
 type CrrPhrase struct {
@@ -976,6 +985,9 @@ type CrrPhrase struct {
 	Text           *string
 	AsrModel       *string
 	CreatedAt      time.Time
+	HiddenAt       *time.Time
+	HiddenBy       *uuid.UUID
+	SpeakerLabel   *string
 }
 
 type CrrPresence struct {
@@ -994,6 +1006,21 @@ type CrrRoomLease struct {
 	UpdatedAt  time.Time
 	Audio      bool
 	AudioFrom  int64
+}
+
+type CrrSession struct {
+	ID             uuid.UUID
+	WorkspaceID    uuid.UUID
+	RoomID         uuid.UUID
+	Kind           string
+	Status         string
+	StartedBy      *uuid.UUID
+	StartedAt      time.Time
+	ActiveAt       *time.Time
+	StoppedAt      *time.Time
+	StoppedBy      *uuid.UUID
+	StopReason     string
+	ConversationID *uuid.UUID
 }
 
 type CrrVectorDelete struct {
@@ -1185,6 +1212,12 @@ type EventComment struct {
 	Body      string
 	CreatedAt time.Time
 	EditedAt  *time.Time
+}
+
+type EventConversation struct {
+	EventID        uuid.UUID
+	OccurrenceAt   time.Time
+	ConversationID uuid.UUID
 }
 
 type EventException struct {

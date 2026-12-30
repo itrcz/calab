@@ -590,6 +590,12 @@ message WorkspaceSnapshot {
   // RAG over the archive (ADR-0186 §8) runs in this workspace: crr_available and the deployment's
   // CRR_RAG with the workspace in CRR_WORKSPACES. Clients show «Спросить» in «Переговоры» only then.
   bool rag_available = 27;
+  // Meeting recordings of this workspace are conversations (ADR-0200): the deployment's
+  // CRR_ENABLED and CRR_MANUAL cover it. «Запись встречи» and the autorecord then need a plan
+  // with PlanLimits.continuous_recording (Business only; without it clients offer no recording),
+  // the result is in «Переговоры» of the room — temporary rooms included — and the chat gets one
+  // line (RecordingCard.conversation_id). False: the older path (ADR-0025).
+  bool crr_meetings = 29;
 }
 
 message Ready {

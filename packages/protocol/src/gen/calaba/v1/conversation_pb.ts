@@ -12,7 +12,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file calaba/v1/conversation.proto.
  */
 export const file_calaba_v1_conversation: GenFile = /*@__PURE__*/
-  fileDesc("ChxjYWxhYmEvdjEvY29udmVyc2F0aW9uLnByb3RvEgljYWxhYmEudjEiqQMKDENvbnZlcnNhdGlvbhIKCgJpZBgBIAEoCRIUCgx3b3Jrc3BhY2VfaWQYAiABKAkSDwoHcm9vbV9pZBgDIAEoCRIuCgpzdGFydGVkX2F0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIsCghlbmRlZF9hdBgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEQoJc3BlZWNoX21zGAYgASgDEi0KBnN0YXR1cxgHIAEoDjIdLmNhbGFiYS52MS5Db252ZXJzYXRpb25TdGF0dXMSLQoGYWNjZXNzGAggASgOMh0uY2FsYWJhLnYxLkNvbnZlcnNhdGlvbkFjY2VzcxIXCg9wYXJ0aWNpcGFudF9pZHMYCSADKAkSFAoMaGFzX2V4dGVybmFsGAogASgIEg8KB3N1bW1hcnkYCyABKAkSFQoNYXVkaW9fZGVsZXRlZBgMIAEoCBIUCgxyZW1hcmtfY291bnQYDSABKA0SDwoHZGVsZXRlZBgOIAEoCBIZChFwYXJ0aWNpcGFudF9uYW1lcxgPIAMoCSLOAQoSQ29udmVyc2F0aW9uUmVtYXJrEgoKAmlkGAEgASgJEg8KB3VzZXJfaWQYAiABKAkSDAoEbmFtZRgDIAEoCRIuCgpzdGFydGVkX2F0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBITCgtkdXJhdGlvbl9tcxgFIAEoBRIMCgR0ZXh0GAYgASgJEicKBnN0YXR1cxgHIAEoDjIXLmNhbGFiYS52MS5SZW1hcmtTdGF0dXMSEQoJaGFzX2F1ZGlvGAggASgIImAKGUxpc3RDb252ZXJzYXRpb25zUmVzcG9uc2USLgoNY29udmVyc2F0aW9ucxgBIAMoCzIXLmNhbGFiYS52MS5Db252ZXJzYXRpb24SEwoLbmV4dF9iZWZvcmUYAiABKAkieAoXR2V0Q29udmVyc2F0aW9uUmVzcG9uc2USLQoMY29udmVyc2F0aW9uGAEgASgLMhcuY2FsYWJhLnYxLkNvbnZlcnNhdGlvbhIuCgdyZW1hcmtzGAIgAygLMh0uY2FsYWJhLnYxLkNvbnZlcnNhdGlvblJlbWFyayKUAQoQUm9vbUNvbnZlcnNhdGlvbhIUCgx3b3Jrc3BhY2VfaWQYASABKAkSDwoHcm9vbV9pZBgCIAEoCRItCgxjb252ZXJzYXRpb24YAyABKAsyFy5jYWxhYmEudjEuQ29udmVyc2F0aW9uEhAKCGF1ZGllbmNlGAQgAygJEhgKEHBhcnRpYWxfYXVkaWVuY2UYBSADKAki9AEKGlNlYXJjaENvbnZlcnNhdGlvbnNSZXF1ZXN0Eg0KBXF1ZXJ5GAEgASgJEhQKDHdvcmtzcGFjZV9pZBgCIAEoCRIPCgdyb29tX2lkGAMgASgJEigKBGZyb20YBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEiYKAnRvGAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIOCgZwZW9wbGUYBiADKAkSDQoFbGltaXQYByABKA0SLwoEbW9kZRgIIAEoDjIhLmNhbGFiYS52MS5Db252ZXJzYXRpb25TZWFyY2hNb2RlIoUBChVDb252ZXJzYXRpb25TZWFyY2hIaXQSLQoMY29udmVyc2F0aW9uGAEgASgLMhcuY2FsYWJhLnYxLkNvbnZlcnNhdGlvbhIuCgdyZW1hcmtzGAIgAygLMh0uY2FsYWJhLnYxLkNvbnZlcnNhdGlvblJlbWFyaxINCgVzY29yZRgDIAEoASJyChtTZWFyY2hDb252ZXJzYXRpb25zUmVzcG9uc2USLgoEaGl0cxgBIAMoCzIgLmNhbGFiYS52MS5Db252ZXJzYXRpb25TZWFyY2hIaXQSEAoIc2VtYW50aWMYAiABKAgSEQoJdHJ1bmNhdGVkGAMgASgIIscBChdBc2tDb252ZXJzYXRpb25zUmVxdWVzdBIQCghxdWVzdGlvbhgBIAEoCRIUCgx3b3Jrc3BhY2VfaWQYAiABKAkSDwoHcm9vbV9pZBgDIAEoCRIoCgRmcm9tGAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBImCgJ0bxgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDgoGcGVvcGxlGAYgAygJEhEKCXRpbWVfem9uZRgHIAEoCSKGAQoUQ29udmVyc2F0aW9uQ2l0YXRpb24SCQoBbhgBIAEoDRIXCg9jb252ZXJzYXRpb25faWQYAiABKAkSEQoJcmVtYXJrX2lkGAMgASgJEg8KB3Jvb21faWQYBCABKAkSJgoCYXQYBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wItABChhBc2tDb252ZXJzYXRpb25zUmVzcG9uc2USMQoGcmVzdWx0GAEgASgOMiEuY2FsYWJhLnYxLkFza0NvbnZlcnNhdGlvbnNSZXN1bHQSDgoGYW5zd2VyGAIgASgJEjIKCWNpdGF0aW9ucxgDIAMoCzIfLmNhbGFiYS52MS5Db252ZXJzYXRpb25DaXRhdGlvbhIuCgRoaXRzGAQgAygLMiAuY2FsYWJhLnYxLkNvbnZlcnNhdGlvblNlYXJjaEhpdBINCgVtb2RlbBgFIAEoCSq5AQoSQ29udmVyc2F0aW9uU3RhdHVzEiMKH0NPTlZFUlNBVElPTl9TVEFUVVNfVU5TUEVDSUZJRUQQABIcChhDT05WRVJTQVRJT05fU1RBVFVTX09QRU4QARIiCh5DT05WRVJTQVRJT05fU1RBVFVTX1BST0NFU1NJTkcQAhIcChhDT05WRVJTQVRJT05fU1RBVFVTX0RPTkUQAxIeChpDT05WRVJTQVRJT05fU1RBVFVTX0ZBSUxFRBAEKpcBChJDb252ZXJzYXRpb25BY2Nlc3MSIwofQ09OVkVSU0FUSU9OX0FDQ0VTU19VTlNQRUNJRklFRBAAEhwKGENPTlZFUlNBVElPTl9BQ0NFU1NfRlVMTBABEh8KG0NPTlZFUlNBVElPTl9BQ0NFU1NfUEFSVElBTBACEh0KGUNPTlZFUlNBVElPTl9BQ0NFU1NfVElNRVMQAyqVAQoMUmVtYXJrU3RhdHVzEh0KGVJFTUFSS19TVEFUVVNfVU5TUEVDSUZJRUQQABIZChVSRU1BUktfU1RBVFVTX1BFTkRJTkcQARIWChJSRU1BUktfU1RBVFVTX0RPTkUQAhIYChRSRU1BUktfU1RBVFVTX0ZBSUxFRBADEhkKFVJFTUFSS19TVEFUVVNfU0tJUFBFRBAEKowBChZDb252ZXJzYXRpb25TZWFyY2hNb2RlEigKJENPTlZFUlNBVElPTl9TRUFSQ0hfTU9ERV9VTlNQRUNJRklFRBAAEiIKHkNPTlZFUlNBVElPTl9TRUFSQ0hfTU9ERV9XT1JEUxABEiQKIENPTlZFUlNBVElPTl9TRUFSQ0hfTU9ERV9NRUFOSU5HEAIq+gEKFkFza0NvbnZlcnNhdGlvbnNSZXN1bHQSKAokQVNLX0NPTlZFUlNBVElPTlNfUkVTVUxUX1VOU1BFQ0lGSUVEEAASHwobQVNLX0NPTlZFUlNBVElPTlNfUkVTVUxUX09LEAESJgoiQVNLX0NPTlZFUlNBVElPTlNfUkVTVUxUX05PX0FOU1dFUhACEiIKHkFTS19DT05WRVJTQVRJT05TX1JFU1VMVF9OT19BSRADEiQKIEFTS19DT05WRVJTQVRJT05TX1JFU1VMVF9MSU1JVEVEEAQSIwofQVNLX0NPTlZFUlNBVElPTlNfUkVTVUxUX0ZBSUxFRBAFQp8BCg1jb20uY2FsYWJhLnYxQhFDb252ZXJzYXRpb25Qcm90b1ABWjZnaXRodWIuY29tL2NhbGFiYS9jYWxhYmEvc2VydmVyL2dlbi9jYWxhYmEvdjE7Y2FsYWJhdjGiAgNDWFiqAglDYWxhYmEuVjHKAglDYWxhYmFcVjHiAhVDYWxhYmFcVjFcR1BCTWV0YWRhdGHqAgpDYWxhYmE6OlYxYgZwcm90bzM", [file_google_protobuf_timestamp]);
+  fileDesc("ChxjYWxhYmEvdjEvY29udmVyc2F0aW9uLnByb3RvEgljYWxhYmEudjEi7AMKDENvbnZlcnNhdGlvbhIKCgJpZBgBIAEoCRIUCgx3b3Jrc3BhY2VfaWQYAiABKAkSDwoHcm9vbV9pZBgDIAEoCRIuCgpzdGFydGVkX2F0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIsCghlbmRlZF9hdBgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEQoJc3BlZWNoX21zGAYgASgDEi0KBnN0YXR1cxgHIAEoDjIdLmNhbGFiYS52MS5Db252ZXJzYXRpb25TdGF0dXMSLQoGYWNjZXNzGAggASgOMh0uY2FsYWJhLnYxLkNvbnZlcnNhdGlvbkFjY2VzcxIXCg9wYXJ0aWNpcGFudF9pZHMYCSADKAkSFAoMaGFzX2V4dGVybmFsGAogASgIEg8KB3N1bW1hcnkYCyABKAkSFQoNYXVkaW9fZGVsZXRlZBgMIAEoCBIUCgxyZW1hcmtfY291bnQYDSABKA0SDwoHZGVsZXRlZBgOIAEoCBIZChFwYXJ0aWNpcGFudF9uYW1lcxgPIAMoCRIpCgRraW5kGBAgASgOMhsuY2FsYWJhLnYxLkNvbnZlcnNhdGlvbktpbmQSFgoOaGFzX2ZpbGVfYXVkaW8YESABKAgiuAIKEkNvbnZlcnNhdGlvblJlbWFyaxIKCgJpZBgBIAEoCRIPCgd1c2VyX2lkGAIgASgJEgwKBG5hbWUYAyABKAkSLgoKc3RhcnRlZF9hdBgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEwoLZHVyYXRpb25fbXMYBSABKAUSDAoEdGV4dBgGIAEoCRInCgZzdGF0dXMYByABKA4yFy5jYWxhYmEudjEuUmVtYXJrU3RhdHVzEhEKCWhhc19hdWRpbxgIIAEoCBIOCgZoaWRkZW4YCSABKAgSEQoJaGlkZGVuX2J5GAogASgJEhYKDmhpZGRlbl9ieV9uYW1lGAsgASgJEi0KCWhpZGRlbl9hdBgMIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiSAoXR2V0SGlkZGVuUmVtYXJrUmVzcG9uc2USLQoGcmVtYXJrGAEgASgLMh0uY2FsYWJhLnYxLkNvbnZlcnNhdGlvblJlbWFyayJgChlMaXN0Q29udmVyc2F0aW9uc1Jlc3BvbnNlEi4KDWNvbnZlcnNhdGlvbnMYASADKAsyFy5jYWxhYmEudjEuQ29udmVyc2F0aW9uEhMKC25leHRfYmVmb3JlGAIgASgJIngKF0dldENvbnZlcnNhdGlvblJlc3BvbnNlEi0KDGNvbnZlcnNhdGlvbhgBIAEoCzIXLmNhbGFiYS52MS5Db252ZXJzYXRpb24SLgoHcmVtYXJrcxgCIAMoCzIdLmNhbGFiYS52MS5Db252ZXJzYXRpb25SZW1hcmsirQEKEFJvb21Db252ZXJzYXRpb24SFAoMd29ya3NwYWNlX2lkGAEgASgJEg8KB3Jvb21faWQYAiABKAkSLQoMY29udmVyc2F0aW9uGAMgASgLMhcuY2FsYWJhLnYxLkNvbnZlcnNhdGlvbhIQCghhdWRpZW5jZRgEIAMoCRIYChBwYXJ0aWFsX2F1ZGllbmNlGAUgAygJEhcKD3JlbWFya3NfY2hhbmdlZBgGIAEoCCL0AQoaU2VhcmNoQ29udmVyc2F0aW9uc1JlcXVlc3QSDQoFcXVlcnkYASABKAkSFAoMd29ya3NwYWNlX2lkGAIgASgJEg8KB3Jvb21faWQYAyABKAkSKAoEZnJvbRgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASJgoCdG8YBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEg4KBnBlb3BsZRgGIAMoCRINCgVsaW1pdBgHIAEoDRIvCgRtb2RlGAggASgOMiEuY2FsYWJhLnYxLkNvbnZlcnNhdGlvblNlYXJjaE1vZGUihQEKFUNvbnZlcnNhdGlvblNlYXJjaEhpdBItCgxjb252ZXJzYXRpb24YASABKAsyFy5jYWxhYmEudjEuQ29udmVyc2F0aW9uEi4KB3JlbWFya3MYAiADKAsyHS5jYWxhYmEudjEuQ29udmVyc2F0aW9uUmVtYXJrEg0KBXNjb3JlGAMgASgBInIKG1NlYXJjaENvbnZlcnNhdGlvbnNSZXNwb25zZRIuCgRoaXRzGAEgAygLMiAuY2FsYWJhLnYxLkNvbnZlcnNhdGlvblNlYXJjaEhpdBIQCghzZW1hbnRpYxgCIAEoCBIRCgl0cnVuY2F0ZWQYAyABKAgixwEKF0Fza0NvbnZlcnNhdGlvbnNSZXF1ZXN0EhAKCHF1ZXN0aW9uGAEgASgJEhQKDHdvcmtzcGFjZV9pZBgCIAEoCRIPCgdyb29tX2lkGAMgASgJEigKBGZyb20YBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEiYKAnRvGAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIOCgZwZW9wbGUYBiADKAkSEQoJdGltZV96b25lGAcgASgJIoYBChRDb252ZXJzYXRpb25DaXRhdGlvbhIJCgFuGAEgASgNEhcKD2NvbnZlcnNhdGlvbl9pZBgCIAEoCRIRCglyZW1hcmtfaWQYAyABKAkSDwoHcm9vbV9pZBgEIAEoCRImCgJhdBgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAi0AEKGEFza0NvbnZlcnNhdGlvbnNSZXNwb25zZRIxCgZyZXN1bHQYASABKA4yIS5jYWxhYmEudjEuQXNrQ29udmVyc2F0aW9uc1Jlc3VsdBIOCgZhbnN3ZXIYAiABKAkSMgoJY2l0YXRpb25zGAMgAygLMh8uY2FsYWJhLnYxLkNvbnZlcnNhdGlvbkNpdGF0aW9uEi4KBGhpdHMYBCADKAsyIC5jYWxhYmEudjEuQ29udmVyc2F0aW9uU2VhcmNoSGl0Eg0KBW1vZGVsGAUgASgJKrkBChJDb252ZXJzYXRpb25TdGF0dXMSIwofQ09OVkVSU0FUSU9OX1NUQVRVU19VTlNQRUNJRklFRBAAEhwKGENPTlZFUlNBVElPTl9TVEFUVVNfT1BFThABEiIKHkNPTlZFUlNBVElPTl9TVEFUVVNfUFJPQ0VTU0lORxACEhwKGENPTlZFUlNBVElPTl9TVEFUVVNfRE9ORRADEh4KGkNPTlZFUlNBVElPTl9TVEFUVVNfRkFJTEVEEAQqmQEKEENvbnZlcnNhdGlvbktpbmQSIQodQ09OVkVSU0FUSU9OX0tJTkRfVU5TUEVDSUZJRUQQABIgChxDT05WRVJTQVRJT05fS0lORF9DT05USU5VT1VTEAESHAoYQ09OVkVSU0FUSU9OX0tJTkRfTUFOVUFMEAISIgoeQ09OVkVSU0FUSU9OX0tJTkRfTUVFVElOR19BVVRPEAMqlwEKEkNvbnZlcnNhdGlvbkFjY2VzcxIjCh9DT05WRVJTQVRJT05fQUNDRVNTX1VOU1BFQ0lGSUVEEAASHAoYQ09OVkVSU0FUSU9OX0FDQ0VTU19GVUxMEAESHwobQ09OVkVSU0FUSU9OX0FDQ0VTU19QQVJUSUFMEAISHQoZQ09OVkVSU0FUSU9OX0FDQ0VTU19USU1FUxADKpUBCgxSZW1hcmtTdGF0dXMSHQoZUkVNQVJLX1NUQVRVU19VTlNQRUNJRklFRBAAEhkKFVJFTUFSS19TVEFUVVNfUEVORElORxABEhYKElJFTUFSS19TVEFUVVNfRE9ORRACEhgKFFJFTUFSS19TVEFUVVNfRkFJTEVEEAMSGQoVUkVNQVJLX1NUQVRVU19TS0lQUEVEEAQqjAEKFkNvbnZlcnNhdGlvblNlYXJjaE1vZGUSKAokQ09OVkVSU0FUSU9OX1NFQVJDSF9NT0RFX1VOU1BFQ0lGSUVEEAASIgoeQ09OVkVSU0FUSU9OX1NFQVJDSF9NT0RFX1dPUkRTEAESJAogQ09OVkVSU0FUSU9OX1NFQVJDSF9NT0RFX01FQU5JTkcQAir6AQoWQXNrQ29udmVyc2F0aW9uc1Jlc3VsdBIoCiRBU0tfQ09OVkVSU0FUSU9OU19SRVNVTFRfVU5TUEVDSUZJRUQQABIfChtBU0tfQ09OVkVSU0FUSU9OU19SRVNVTFRfT0sQARImCiJBU0tfQ09OVkVSU0FUSU9OU19SRVNVTFRfTk9fQU5TV0VSEAISIgoeQVNLX0NPTlZFUlNBVElPTlNfUkVTVUxUX05PX0FJEAMSJAogQVNLX0NPTlZFUlNBVElPTlNfUkVTVUxUX0xJTUlURUQQBBIjCh9BU0tfQ09OVkVSU0FUSU9OU19SRVNVTFRfRkFJTEVEEAVCnwEKDWNvbS5jYWxhYmEudjFCEUNvbnZlcnNhdGlvblByb3RvUAFaNmdpdGh1Yi5jb20vY2FsYWJhL2NhbGFiYS9zZXJ2ZXIvZ2VuL2NhbGFiYS92MTtjYWxhYmF2MaICA0NYWKoCCUNhbGFiYS5WMcoCCUNhbGFiYVxWMeICFUNhbGFiYVxWMVxHUEJNZXRhZGF0YeoCCkNhbGFiYTo6VjFiBnByb3RvMw", [file_google_protobuf_timestamp]);
 
 /**
  * @generated from message calaba.v1.Conversation
@@ -117,6 +117,22 @@ export type Conversation = Message<"calaba.v1.Conversation"> & {
    * @generated from field: repeated string participant_names = 15;
    */
   participantNames: string[];
+
+  /**
+   * What it is a recording of (ADR-0200 §1). Set in lists, GET, search hits and ROOM_CONVERSATION.
+   *
+   * @generated from field: calaba.v1.ConversationKind kind = 16;
+   */
+  kind: ConversationKind;
+
+  /**
+   * MANUAL / MEETING_AUTO, FULL only: a meeting recording made before ADR-0200 and migrated into
+   * the archive still keeps its one audio file — GET /api/conversations/{id}/audio answers. Its
+   * remarks have no audio of their own (has_audio = false). False once the file's term has passed.
+   *
+   * @generated from field: bool has_file_audio = 17;
+   */
+  hasFileAudio: boolean;
 };
 
 /**
@@ -136,7 +152,8 @@ export type ConversationRemark = Message<"calaba.v1.ConversationRemark"> & {
   id: string;
 
   /**
-   * The author; empty for a phone line or a deleted account.
+   * The author; empty for a phone line, a deleted account or a speaker of a migrated meeting
+   * recording who was matched to nobody.
    *
    * @generated from field: string user_id = 2;
    */
@@ -144,7 +161,8 @@ export type ConversationRemark = Message<"calaba.v1.ConversationRemark"> & {
 
   /**
    * The author's label as the transcript has it: the nickname in the workspace, else the display
-   * name; «Абонент по телефону», «Удалённый аккаунт».
+   * name; «Абонент по телефону», «Удалённый аккаунт»; «Спикер N» for an unmatched speaker of a
+   * migrated meeting recording (ADR-0200 §8).
    *
    * @generated from field: string name = 3;
    */
@@ -176,6 +194,34 @@ export type ConversationRemark = Message<"calaba.v1.ConversationRemark"> & {
    * @generated from field: bool has_audio = 8;
    */
   hasAudio: boolean;
+
+  /**
+   * The remark is hidden (ADR-0200 §7): text is empty and has_audio is false in every response
+   * but GET /api/conversations/{id}/remarks/{rid}/hidden; the author, the time and the duration
+   * stay, so the course of the talk reads. status is what it was. The hidden text never goes to a
+   * client by any other route, event, search hit or answer.
+   *
+   * @generated from field: bool hidden = 9;
+   */
+  hidden: boolean;
+
+  /**
+   * hidden only: who hid it (empty when that account is gone), their label as the transcript
+   * names people, and when.
+   *
+   * @generated from field: string hidden_by = 10;
+   */
+  hiddenBy: string;
+
+  /**
+   * @generated from field: string hidden_by_name = 11;
+   */
+  hiddenByName: string;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp hidden_at = 12;
+   */
+  hiddenAt?: Timestamp | undefined;
 };
 
 /**
@@ -184,6 +230,39 @@ export type ConversationRemark = Message<"calaba.v1.ConversationRemark"> & {
  */
 export const ConversationRemarkSchema: GenMessage<ConversationRemark> = /*@__PURE__*/
   messageDesc(file_calaba_v1_conversation, 1);
+
+/**
+ * POST /api/conversations/{id}/remarks/{rid}/hide → 204: hide a remark; DELETE of the same path
+ * → 204: bring it back. Both idempotent, no body (ADR-0200 §7). Hide: the author — their own
+ * remark while they read it; MANAGE_RECORDINGS in the room — any. Bring back: the same people and
+ * the workspace owner. People only: never a guest, a bot (as itself or on behalf) or an agent.
+ * 404 when the caller reads nothing of the conversation or the remark is not among what they
+ * read; 403 FORBIDDEN when they read it but may not hide it. Everyone who sees the conversation
+ * gets ROOM_CONVERSATION with remarks_changed.
+ *
+ * GET /api/conversations/{id}/remarks/{rid}/hidden: the text of a hidden remark, for the
+ * workspace owner alone and only where the owner reads the conversation (a private room: with
+ * «Владелец видит приватное»); anyone else, and a remark that is not hidden — 404. Cache-Control:
+ * no-store. The text only: remark.has_audio is false, the audio of a hidden remark is given to
+ * nobody. Every call is journaled (remark_reveal) without the text.
+ *
+ * @generated from message calaba.v1.GetHiddenRemarkResponse
+ */
+export type GetHiddenRemarkResponse = Message<"calaba.v1.GetHiddenRemarkResponse"> & {
+  /**
+   * The remark with its text; hidden, hidden_by and hidden_at stay set.
+   *
+   * @generated from field: calaba.v1.ConversationRemark remark = 1;
+   */
+  remark?: ConversationRemark | undefined;
+};
+
+/**
+ * Describes the message calaba.v1.GetHiddenRemarkResponse.
+ * Use `create(GetHiddenRemarkResponseSchema)` to create a new message.
+ */
+export const GetHiddenRemarkResponseSchema: GenMessage<GetHiddenRemarkResponse> = /*@__PURE__*/
+  messageDesc(file_calaba_v1_conversation, 2);
 
 /**
  * GET /api/rooms/{id}/conversations?before=<conversation id>&limit=<1..100, default 30>
@@ -212,7 +291,7 @@ export type ListConversationsResponse = Message<"calaba.v1.ListConversationsResp
  * Use `create(ListConversationsResponseSchema)` to create a new message.
  */
 export const ListConversationsResponseSchema: GenMessage<ListConversationsResponse> = /*@__PURE__*/
-  messageDesc(file_calaba_v1_conversation, 2);
+  messageDesc(file_calaba_v1_conversation, 3);
 
 /**
  * GET /api/conversations/{id}: the conversation and the remarks the caller may read, in order
@@ -237,10 +316,11 @@ export type GetConversationResponse = Message<"calaba.v1.GetConversationResponse
  * Use `create(GetConversationResponseSchema)` to create a new message.
  */
 export const GetConversationResponseSchema: GenMessage<GetConversationResponse> = /*@__PURE__*/
-  messageDesc(file_calaba_v1_conversation, 3);
+  messageDesc(file_calaba_v1_conversation, 4);
 
 /**
- * A conversation of a room was opened, closed, summarized, lost its audio or was deleted
+ * A conversation of a room was opened, closed, summarized, lost its audio, was deleted, or a
+ * remark of it was hidden or brought back (remarks_changed, ADR-0200 §7)
  * (ADR-0181 §11): to those who may see it — VIEW_CONVERSATIONS or MANAGE_RECORDINGS in the room,
  * and its participants (never guests or bots). conversation carries the times and the status
  * only (access TIMES, no people or text) — to a participant without either right who heard every
@@ -281,6 +361,16 @@ export type RoomConversation = Message<"calaba.v1.RoomConversation"> & {
    * @generated from field: repeated string partial_audience = 5;
    */
   partialAudience: string[];
+
+  /**
+   * A remark was hidden or brought back (ADR-0200 §7). Neither the remark's id nor any text: a
+   * client that shows the conversation asks GET /api/conversations/{id} again and drops what it
+   * keeps of it (search results, a hidden text the owner opened). Goes to the same people as a
+   * deletion: who reads everything, audience and partial_audience.
+   *
+   * @generated from field: bool remarks_changed = 6;
+   */
+  remarksChanged: boolean;
 };
 
 /**
@@ -288,7 +378,7 @@ export type RoomConversation = Message<"calaba.v1.RoomConversation"> & {
  * Use `create(RoomConversationSchema)` to create a new message.
  */
 export const RoomConversationSchema: GenMessage<RoomConversation> = /*@__PURE__*/
-  messageDesc(file_calaba_v1_conversation, 4);
+  messageDesc(file_calaba_v1_conversation, 5);
 
 /**
  * POST /api/conversations/search (ADR-0186, step 1: by words): chunks of conversations — remarks
@@ -363,7 +453,7 @@ export type SearchConversationsRequest = Message<"calaba.v1.SearchConversationsR
  * Use `create(SearchConversationsRequestSchema)` to create a new message.
  */
 export const SearchConversationsRequestSchema: GenMessage<SearchConversationsRequest> = /*@__PURE__*/
-  messageDesc(file_calaba_v1_conversation, 5);
+  messageDesc(file_calaba_v1_conversation, 6);
 
 /**
  * One chunk found: its conversation as the caller sees it (the same as GET
@@ -398,7 +488,7 @@ export type ConversationSearchHit = Message<"calaba.v1.ConversationSearchHit"> &
  * Use `create(ConversationSearchHitSchema)` to create a new message.
  */
 export const ConversationSearchHitSchema: GenMessage<ConversationSearchHit> = /*@__PURE__*/
-  messageDesc(file_calaba_v1_conversation, 6);
+  messageDesc(file_calaba_v1_conversation, 7);
 
 /**
  * @generated from message calaba.v1.SearchConversationsResponse
@@ -431,7 +521,7 @@ export type SearchConversationsResponse = Message<"calaba.v1.SearchConversations
  * Use `create(SearchConversationsResponseSchema)` to create a new message.
  */
 export const SearchConversationsResponseSchema: GenMessage<SearchConversationsResponse> = /*@__PURE__*/
-  messageDesc(file_calaba_v1_conversation, 7);
+  messageDesc(file_calaba_v1_conversation, 8);
 
 /**
  * POST /api/conversations/ask (ADR-0186 §5, step 2): an answer to a question over the
@@ -495,7 +585,7 @@ export type AskConversationsRequest = Message<"calaba.v1.AskConversationsRequest
  * Use `create(AskConversationsRequestSchema)` to create a new message.
  */
 export const AskConversationsRequestSchema: GenMessage<AskConversationsRequest> = /*@__PURE__*/
-  messageDesc(file_calaba_v1_conversation, 8);
+  messageDesc(file_calaba_v1_conversation, 9);
 
 /**
  * A citation [n] of the answer: a remark the model was given.
@@ -536,7 +626,7 @@ export type ConversationCitation = Message<"calaba.v1.ConversationCitation"> & {
  * Use `create(ConversationCitationSchema)` to create a new message.
  */
 export const ConversationCitationSchema: GenMessage<ConversationCitation> = /*@__PURE__*/
-  messageDesc(file_calaba_v1_conversation, 9);
+  messageDesc(file_calaba_v1_conversation, 10);
 
 /**
  * @generated from message calaba.v1.AskConversationsResponse
@@ -581,7 +671,7 @@ export type AskConversationsResponse = Message<"calaba.v1.AskConversationsRespon
  * Use `create(AskConversationsResponseSchema)` to create a new message.
  */
 export const AskConversationsResponseSchema: GenMessage<AskConversationsResponse> = /*@__PURE__*/
-  messageDesc(file_calaba_v1_conversation, 10);
+  messageDesc(file_calaba_v1_conversation, 11);
 
 /**
  * Where a conversation is in its pipeline.
@@ -630,6 +720,51 @@ export const ConversationStatusSchema: GenEnum<ConversationStatus> = /*@__PURE__
   enumDesc(file_calaba_v1_conversation, 0);
 
 /**
+ * What a conversation is a recording of (ADR-0200 §1). Every recording of a room's voice is a
+ * conversation; the kind decides who reads it (conversations.Bound) and how the archive labels it.
+ *
+ * @generated from enum calaba.v1.ConversationKind
+ */
+export enum ConversationKind {
+  /**
+   * An older server; clients read it as CONTINUOUS.
+   *
+   * @generated from enum value: CONVERSATION_KIND_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * Continuous recording of a permanent room (ADR-0181): a participant reads what was spoken
+   * while they were in the voice.
+   *
+   * @generated from enum value: CONVERSATION_KIND_CONTINUOUS = 1;
+   */
+  CONTINUOUS = 1,
+
+  /**
+   * A meeting recording started by a person («Запись встречи»; label «Ручная запись»): whoever
+   * was in the call while it was recorded reads it whole (ADR-0200 §2).
+   *
+   * @generated from enum value: CONVERSATION_KIND_MANUAL = 2;
+   */
+  MANUAL = 2,
+
+  /**
+   * A meeting recording started by the autorecord of a temporary room (label «Автозапись»); read
+   * like MANUAL.
+   *
+   * @generated from enum value: CONVERSATION_KIND_MEETING_AUTO = 3;
+   */
+  MEETING_AUTO = 3,
+}
+
+/**
+ * Describes the enum calaba.v1.ConversationKind.
+ */
+export const ConversationKindSchema: GenEnum<ConversationKind> = /*@__PURE__*/
+  enumDesc(file_calaba_v1_conversation, 1);
+
+/**
  * What the caller may read of a conversation.
  *
  * @generated from enum calaba.v1.ConversationAccess
@@ -668,7 +803,7 @@ export enum ConversationAccess {
  * Describes the enum calaba.v1.ConversationAccess.
  */
 export const ConversationAccessSchema: GenEnum<ConversationAccess> = /*@__PURE__*/
-  enumDesc(file_calaba_v1_conversation, 1);
+  enumDesc(file_calaba_v1_conversation, 2);
 
 /**
  * The recognition of one remark.
@@ -712,7 +847,7 @@ export enum RemarkStatus {
  * Describes the enum calaba.v1.RemarkStatus.
  */
 export const RemarkStatusSchema: GenEnum<RemarkStatus> = /*@__PURE__*/
-  enumDesc(file_calaba_v1_conversation, 2);
+  enumDesc(file_calaba_v1_conversation, 3);
 
 /**
  * The branches of POST /api/conversations/search (ADR-0186 §4, step 3). By meaning needs the
@@ -748,7 +883,7 @@ export enum ConversationSearchMode {
  * Describes the enum calaba.v1.ConversationSearchMode.
  */
 export const ConversationSearchModeSchema: GenEnum<ConversationSearchMode> = /*@__PURE__*/
-  enumDesc(file_calaba_v1_conversation, 3);
+  enumDesc(file_calaba_v1_conversation, 4);
 
 /**
  * @generated from enum calaba.v1.AskConversationsResult
@@ -800,5 +935,5 @@ export enum AskConversationsResult {
  * Describes the enum calaba.v1.AskConversationsResult.
  */
 export const AskConversationsResultSchema: GenEnum<AskConversationsResult> = /*@__PURE__*/
-  enumDesc(file_calaba_v1_conversation, 4);
+  enumDesc(file_calaba_v1_conversation, 5);
 
