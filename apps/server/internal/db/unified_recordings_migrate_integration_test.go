@@ -166,4 +166,14 @@ func TestUnifiedRecordingsMigration(t *testing.T) {
 	if err := d.Pool.QueryRow(ctx, `SELECT kind FROM crr_conversations WHERE id = $1`, manual).Scan(&kind); err != nil || kind != "continuous" {
 		t.Fatalf("after up again: kind %q %v", kind, err)
 	}
+	// 00207 adds the CHECKs of crr_phrases NOT VALID (no scan under its lock), 00208 validates
+	// them: on the table and on every partition.
+	var checks, pending int
+	if err := d.Pool.QueryRow(ctx, `SELECT count(*), count(*) FILTER (WHERE NOT convalidated) FROM pg_constraint
+	      WHERE conname IN ('crr_phrases_hidden_check', 'crr_phrases_author_kind_check', 'crr_phrases_speaker_label_check')`).Scan(&checks, &pending); err != nil {
+		t.Fatal(err)
+	}
+	if checks < 6 || pending != 0 {
+		t.Fatalf("the CHECKs of crr_phrases: %d (the table and its partitions), %d not validated", checks, pending)
+	}
 }

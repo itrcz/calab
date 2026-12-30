@@ -59,17 +59,20 @@ ALTER TABLE crr_conversations
     ADD COLUMN session_id uuid REFERENCES crr_sessions (id) ON DELETE SET NULL;
 CREATE INDEX crr_conversations_session_idx ON crr_conversations (session_id) WHERE session_id IS NOT NULL;
 
+-- crr_phrases is the intake's table: its three CHECKs are added NOT VALID (no scan of every
+-- partition under the ALTER's ACCESS EXCLUSIVE lock; new and changed rows are checked at once) and
+-- validated in 00208 outside a transaction (the pattern of 00195 / 00196). The column's foreign
+-- key needs no scan: a new column without a default is NULL in every row.
 ALTER TABLE crr_phrases
     ADD COLUMN hidden_at timestamptz,
     ADD COLUMN hidden_by uuid REFERENCES users (id) ON DELETE SET NULL,
     ADD COLUMN speaker_label text,
-    ADD CONSTRAINT crr_phrases_hidden_check CHECK (hidden_by IS NULL OR hidden_at IS NOT NULL);
-ALTER TABLE crr_phrases DROP CONSTRAINT crr_phrases_author_kind_check;
-ALTER TABLE crr_phrases
+    DROP CONSTRAINT crr_phrases_author_kind_check,
+    ADD CONSTRAINT crr_phrases_hidden_check CHECK (hidden_by IS NULL OR hidden_at IS NOT NULL) NOT VALID,
     ADD CONSTRAINT crr_phrases_author_kind_check
-        CHECK (author_kind IN ('user', 'guest', 'sip', 'speaker')),
+        CHECK (author_kind IN ('user', 'guest', 'sip', 'speaker')) NOT VALID,
     ADD CONSTRAINT crr_phrases_speaker_label_check
-        CHECK ((author_kind = 'speaker') = (speaker_label IS NOT NULL));
+        CHECK ((author_kind = 'speaker') = (speaker_label IS NOT NULL)) NOT VALID;
 
 CREATE TABLE crr_legacy_recordings (
     recording_id    uuid PRIMARY KEY,
