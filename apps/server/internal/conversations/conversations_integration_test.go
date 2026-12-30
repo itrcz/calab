@@ -85,6 +85,9 @@ func newEnv(t *testing.T, cfg Config) *env {
 	t.Cleanup(rc.Close)
 	e := &env{t: t, ctx: ctx, d: d, rc: rc, store: blobtest.New(), ws: uuid.New(), room: uuid.New(),
 		alice: uuid.New(), bob: uuid.New(), bot: uuid.New()}
+	// The outbox of point deletions is one for the database, which the tests of the package share, and
+	// only the tests with a Qdrant drain it: each test starts with an empty one.
+	e.exec(`DELETE FROM crr_vector_deletes`)
 	owner := uuid.New()
 	tag := uuid.NewString()[:8]
 	e.exec(`INSERT INTO users (id, email, display_name) VALUES ($1, $2, 'Owner')`, owner, "o-"+tag+"@crr.test")
