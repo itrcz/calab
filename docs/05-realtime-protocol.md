@@ -114,6 +114,12 @@ SOUND_DELETE                  { workspace_id, sound_id } — звук удалё
 SOUND_PLAY                    { room_id, sound_id, user_id, at } — кто-то в звонке нажал звук (`builtin:<имя>` или id звука): только тем, кто в звонке комнаты (их user-каналы), нажавшему тоже; клиент играет клип сам через <audio>, опоздание > 3 с — пропускает
 ROOM_RECORDING                { workspace_id, room_id, recording_id, state: ACTIVE | STOPPED, by_user_id, since,
                                 stop_reason, stopped_by } — запись встречи началась / остановилась (ADR-0025)
+                                ADR-0200 (путь сессий, этап S3): ещё state STARTING («Запись начинается…», рекордер не подписался,
+                                REC и таймера нет) и START_FAILED («Запись не началась», один раз); recording_id — id сессии,
+                                conversation_id — переговор записи (пусто, пока нет реплик)
+ROOM_CONVERSATION             { workspace_id, room_id, conversation, remarks_changed } — переговор открыт / закрыт / получил саммари /
+                                лишился звука / удалён (ADR-0181 §11); remarks_changed — реплику скрыли или вернули (ADR-0200 §7,
+                                этап S2): без id реплики и без текста, аудитория как у удаления; клиент перечитывает переговор
 BOT_CREATE / BOT_UPDATE       { workspace_id, bot } — бот вступил / изменился (профиль, команды, токен, webhook; ADR-0031)
 BOT_DELETE                    { workspace_id, bot_user_id } — бот удалён или убран из пространства
 CALL_RING                     { call, caller: User } — звонок вызываемому (ADR-0034), всем его устройствам
@@ -270,6 +276,18 @@ Payload'ы — protobuf-сообщения в `proto/calaba/v1/gateway.proto`; G
 - `READY` / `WORKSPACE_CREATE`: `WorkspaceSnapshot.recordings[]` — идущие записи видимых комнат (`state = ACTIVE`); таймер «REC» — от `since`.
 - Карточка в чате комнаты — системное сообщение: `Message.kind = SYSTEM`, `content` пуст, `system.recording = RecordingCard { recording_id, started_by, started_at, duration_sec, status: UPLOADING | PROCESSING | DONE | FAILED, web_url, error, file_gone, not_uploaded }`, автор — кто начал запись. Появляется при остановке (`MESSAGE_CREATE`), дальше обновляется (`MESSAGE_UPDATE`, без `edited_at`). Редактировать нельзя (403), закреплять/реагировать — как обычное; удаление оригинала — вместе с записью (выше). `error`: коды GPTunneL (`insufficient_balance`, `empty_audio`, …) или наши (`device_revoked`, `not_paired`, `upload_failed`, `no_audio`, `recorder_failed`, `timeout`). `FAILED`: `not_uploaded = false` → кнопка «Проверить снова»; `not_uploaded = true` и `file_gone = false` → «Отправить снова»; иначе кнопок нет (старые карточки без полей — «Проверить снова»).
 - `Room.allow_recording` (по умолчанию `true`) меняет `PATCH /api/rooms/{id}` `{ allowRecording }` — нужно `MANAGE_WORKSPACE`.
+
+### Единая запись и скрытые реплики (ADR-0200, CBF-353) — контракт; поведение приходит этапами S2–S9
+
+- `Conversation.kind` (`CONTINUOUS | MANUAL | MEETING_AUTO`; `UNSPECIFIED` = `CONTINUOUS`) — в списках, `GET /api/conversations/{id}`, поиске и `ROOM_CONVERSATION`. `Conversation.has_file_audio` — у перенесённой старой записи ещё жив цельный файл: `GET /api/conversations/{id}/audio` (только `FULL`, только люди; до этапа S7 — `501`).
+- Скрытая реплика: `ConversationRemark.hidden = true`, `hidden_by`, `hidden_by_name`, `hidden_at`; `text = ""`, `has_audio = false`; автор, время и длительность остаются. Так во всех ответах, поиске и MCP — исключений нет.
+- `POST /api/conversations/{id}/remarks/{rid}/hide` → `204`, `DELETE …/hide` → `204` (идемпотентны, без тела): скрыть — автор свою (пока читает её) или `MANAGE_RECORDINGS` комнаты; вернуть — те же и владелец пространства. `404` — не читает переговор или реплику, `403` — читает, но скрывать не вправе.
+- `GET /api/conversations/{id}/remarks/{rid}/hidden` → `GetHiddenRemarkResponse { remark }` с текстом, `Cache-Control: no-store`: только владелец пространства там, где он читает переговор; остальным и для нескрытой — `404`. Звук скрытой реплики не отдаётся никому. Единственный маршрут, которым скрытый текст покидает сервер.
+- Все три маршрута и `…/audio` — только люди: `botDeny`, закрыты «от имени» и агентам (MCP). До этапа S2 — `501`.
+- `RecordingCard.conversation_id` — запись является переговором: сообщение — одна строка без содержимого (`recording_id`, `started_by`, `started_at`, `duration_sec`, `status = DONE`, `auto`, `conversation_id`; ни саммари, ни транскрипта, ни аудио), не пересылается (`422 NOT_FORWARDABLE`); открытие — `GET /api/conversations/{id}` (не участнику — `404`).
+- `POST /api/rooms/{id}/recording/start` на пути сессий отвечает `state = STARTING`; pairing не нужен; `409 CRR_NOT_AVAILABLE` — тариф без `PlanLimits.continuous_recording` (ручная и автозапись — только Business) или запись выключена в развёртывании; `409 ALREADY_RECORDING` — и когда комната пишется постоянно.
+- `WorkspaceSnapshot.crr_meetings` — записи встреч пространства идут в «Переговоры» (`CRR_ENABLED` + `CRR_MANUAL`); `false` — прежний путь (ADR-0025).
+- `CalendarEvent.conversation_id` — переговор, в который записано вхождение события.
 
 ## Телефония (ADR-0046)
 
