@@ -1034,9 +1034,12 @@ test('m-conversations', async ({ page }) => {
   await rows.nth(1).tap();
   await expect(sheet.getByTestId('conversation-summary')).toContainText('решили выпустить в пятницу');
   await expect(sheet.getByTestId('conversation-remark').first()).toBeVisible();
+  const hidden = sheet.getByTestId('conversation-remark').filter({ has: page.getByTestId('conversation-remark-reveal') });
+  const showHidden = () => hidden.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  await showHidden();
   await checkpoint(page, 'm-conversation-detail');
   // A hidden remark (ADR-0200 §7): its «…», then the text the owner opens.
-  const hidden = sheet.getByTestId('conversation-remark').filter({ has: page.getByTestId('conversation-remark-reveal') });
+  await showHidden();
   await hidden.getByTestId('conversation-remark-actions').tap();
   await expect(page.getByRole('menuitem', { name: 'Вернуть реплику' })).toBeVisible();
   await checkpoint(page, 'm-conversation-remark-menu');

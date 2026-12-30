@@ -12,6 +12,7 @@ import { Button, IconButton, Spinner, cx } from '../../components/ui';
 import { t } from '../../i18n';
 import { api } from '../../lib/api/endpoints';
 import { fmt } from '../../lib/format';
+import { useMobile } from '../../lib/mobile';
 import { can, isPrivateObject, mayManageRecordings, roomPerms } from '../../lib/permissions';
 import { useRooms } from '../../stores/rooms';
 import { useSession } from '../../stores/session';
@@ -39,6 +40,7 @@ export function ConversationDetail({ workspaceId, conversationId, remarkId, onBa
   const roles = useMemberRoles(workspaceId, me);
   const guest = roles.some((r) => r.builtin === WorkspaceRole.GUEST);
   const canDelete = !guest && mayManageRecordings(roles);
+  const phone = useMobile();
   const c = q.data?.conversation;
   const roomId = c?.roomId ?? '';
   // MANAGE_RECORDINGS in the room (computePermissions); a room not in the list (archived): my roles' own.
@@ -52,6 +54,9 @@ export function ConversationDetail({ workspaceId, conversationId, remarkId, onBa
   const closedRoom = privateRoom && !seesPrivate;
   useEffect(() => () => conceal(conversationId), [conversationId]); // an opened text dies with the view
   const remarks = q.data?.remarks;
+  const listed = !!c && c.access !== ConversationAccess.TIMES && !!remarks && remarks.length > 0;
+  // A phone has no room for a pinned summary: it scrolls away as the head of the remarks.
+  const summaryScrolls = phone && listed;
   const focus = useMemo(() => (remarkId && remarks ? remarks.findIndex((r) => r.id === remarkId) : -1), [remarkId, remarks]);
 
   return (
@@ -90,16 +95,13 @@ export function ConversationDetail({ workspaceId, conversationId, remarkId, onBa
             {c.access === ConversationAccess.TIMES ? <p className="text-caption text-muted">{t('conv.timesHint')}</p> : null}
             {c.status === ConversationStatus.PROCESSING || c.status === ConversationStatus.OPEN ? <p className="text-caption text-muted">{t('conv.processingHint')}</p> : null}
           </div>
-          {c.summary ? (
-            <section className="rounded-[var(--radius-card)] bg-hover/60 px-3 py-2" data-testid="conversation-summary">
-              <h4 className="pb-1 text-caption font-semibold text-muted">{t('conv.summary')}</h4>
-              <p className="selectable max-h-40 overflow-y-auto whitespace-pre-wrap text-body text-fg">{c.summary}</p>
-            </section>
-          ) : null}
+          {c.summary && !summaryScrolls ? <Summary text={c.summary} /> : null}
           {c.access === ConversationAccess.TIMES ? null : remarks && remarks.length > 0 ? (
             <Virtuoso
-              style={{ height: c.summary ? 'min(36vh, 300px)' : 'min(54vh, 460px)' }}
+              style={{ height: c.summary && !summaryScrolls ? 'min(36vh, 300px)' : 'min(54vh, 460px)' }}
               data={remarks}
+              context={summaryScrolls ? c.summary : ''}
+              components={LIST_PARTS}
               {...(focus >= 0 ? { initialTopMostItemIndex: { index: focus, align: 'center' as const } } : {})}
               computeItemKey={(_i, r) => r.id}
               itemContent={(i, r) => (
@@ -127,6 +129,26 @@ export function ConversationDetail({ workspaceId, conversationId, remarkId, onBa
     </div>
   );
 }
+
+function Summary({ text }: { text: string }): ReactNode {
+  return (
+    <section className="rounded-[var(--radius-card)] bg-hover/60 px-3 py-2" data-testid="conversation-summary">
+      <h4 className="pb-1 text-caption font-semibold text-muted">{t('conv.summary')}</h4>
+      <p className="selectable max-h-40 overflow-y-auto whitespace-pre-wrap text-body text-fg mobile:max-h-none">{text}</p>
+    </section>
+  );
+}
+
+/** The summary as the head of the list (phone); the list's context is its text, '' = none. */
+function SummaryHeader({ context }: { context?: string }): ReactNode {
+  return context ? (
+    <div className="pb-2">
+      <Summary text={context} />
+    </div>
+  ) : null;
+}
+
+const LIST_PARTS = { Header: SummaryHeader };
 
 const RemarkRow = memo(function RemarkRow({
   remark,
@@ -163,26 +185,42 @@ const RemarkRow = memo(function RemarkRow({
     remark.text ||
     (remark.status === RemarkStatus.PENDING ? t('conv.remarkPending') : remark.status === RemarkStatus.FAILED || remark.status === RemarkStatus.SKIPPED ? t('conv.remarkFailed') : '');
   return (
-    <div className={cx('group flex items-start gap-2 rounded-[var(--radius-row)] px-2 py-1.5', (focus || playing) && 'bg-accent/12')} data-testid="conversation-remark">
+    // Desktop: play · time · name and text · «…» in a line. Phone: play · name · time · «…», the text under them full width.
+    <div
+      className={cx(
+        'group flex items-start gap-2 rounded-[var(--radius-row)] px-2 py-1.5 mobile:grid mobile:grid-cols-[auto_minmax(0,1fr)_auto_auto] mobile:items-center mobile:gap-y-0.5',
+        (focus || playing) && 'bg-accent/12',
+      )}
+      data-remark
+      data-testid="conversation-remark"
+    >
       {playable ? (
-        <IconButton size="sm" label={playing ? t('conv.stop') : t('conv.play')} onClick={() => toggleRemark(conversationId, remark.id)} active={playing}>
+        <IconButton
+          size="sm"
+          label={playing ? t('conv.stop') : t('conv.play')}
+          onClick={() => toggleRemark(conversationId, remark.id)}
+          active={playing}
+          className="mobile:col-start-1 mobile:row-start-1"
+        >
           {playing ? <Pause className="size-3.5" /> : <Play className="size-3.5" />}
         </IconButton>
       ) : (
-        <span className="w-7 shrink-0" aria-hidden />
+        <span className="w-7 shrink-0 mobile:col-start-1 mobile:row-start-1 mobile:w-11" aria-hidden />
       )}
-      <span className="w-12 shrink-0 pt-1 text-caption tabular-nums text-muted">{at ? fmt.time(at) : ''}</span>
-      <span className="min-w-0 flex-1 pt-0.5">
-        <span className="mr-1.5 text-caption font-semibold text-fg">
+      <span className="w-12 shrink-0 pt-1 text-caption tabular-nums text-muted mobile:col-start-3 mobile:row-start-1 mobile:w-auto mobile:pt-0">{at ? fmt.time(at) : ''}</span>
+      <span className="min-w-0 flex-1 pt-0.5 mobile:contents">
+        <span className="mr-1.5 text-caption font-semibold text-fg mobile:col-start-2 mobile:row-start-1 mobile:mr-0 mobile:truncate">
           {remark.userId ? <Avatar userId={remark.userId} name={remark.name} size={16} className="mr-1 align-middle" {...(fileId ? { fileId } : {})} /> : null}
           {remark.name}
         </span>
-        {remark.hidden ? (
-          <HiddenText remark={remark} conversationId={conversationId} mayReveal={actions.reveal} />
-        ) : (
-          <span className={cx('selectable break-words text-body', remark.text ? 'text-fg' : 'italic text-muted')}>{text}</span>
-        )}
-        {failed ? <span className="ml-1.5 text-caption text-danger-text">{t('conv.audioFailed')}</span> : null}
+        <span className="mobile:col-span-full mobile:row-start-2 mobile:block mobile:min-w-0">
+          {remark.hidden ? (
+            <HiddenText remark={remark} conversationId={conversationId} mayReveal={actions.reveal} />
+          ) : (
+            <span className={cx('selectable break-words text-body', remark.text ? 'text-fg' : 'italic text-muted')}>{text}</span>
+          )}
+          {failed ? <span className="ml-1.5 text-caption text-danger-text">{t('conv.audioFailed')}</span> : null}
+        </span>
       </span>
       {actions.hide || actions.unhide ? (
         <RemarkMenu conversationId={conversationId} roomId={roomId} workspaceId={workspaceId} remarkId={remark.id} hidden={remark.hidden} />
@@ -201,10 +239,10 @@ function HiddenText({ remark, conversationId, mayReveal }: { remark: Conversatio
   const at = remark.hiddenAt ? timestampDate(remark.hiddenAt) : null;
   const who = remark.hiddenByName ? t('conv.hiddenBy', { name: remark.hiddenByName }) : t('conv.hidden');
   const text = open ? q.data?.remark?.text : undefined;
-  // The row grows downwards: an opened text below the fold of the list is brought into view.
+  // The row grows downwards: after «Показать» the whole of it (who hid it and the text) is brought into view.
   const opened = useRef<HTMLSpanElement>(null);
   useEffect(() => {
-    if (text !== undefined) opened.current?.scrollIntoView({ block: 'nearest' });
+    if (text !== undefined) opened.current?.closest('[data-remark]')?.scrollIntoView({ block: 'nearest' });
   }, [text]);
   // Wraps rather than truncates: who hid it must read in full on a phone.
   const plaque = (
@@ -271,7 +309,7 @@ function RemarkMenu({ conversationId, roomId, workspaceId, remarkId, hidden }: {
         <IconButton
           size="sm"
           label={t('conv.remarkActions')}
-          className="opacity-0 focus-visible:opacity-100 group-hover:opacity-100 data-[state=open]:opacity-100 mobile:opacity-100"
+          className="opacity-0 focus-visible:opacity-100 group-hover:opacity-100 data-[state=open]:opacity-100 mobile:col-start-4 mobile:row-start-1 mobile:opacity-100"
           data-testid="conversation-remark-actions"
         >
           <Ellipsis className="size-4" />
