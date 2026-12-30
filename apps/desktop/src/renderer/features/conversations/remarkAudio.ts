@@ -13,11 +13,13 @@ import { prefs } from '../../stores/prefs';
 interface RemarkAudioState {
   /** The remark playing (or loading); null = none. */
   playing: string | null;
+  /** The conversation of the last remark started ('' = none). */
+  conversationId: string;
   /** The remark whose audio failed to load. */
   failed: string | null;
 }
 
-export const useRemarkAudio = create<RemarkAudioState>()(() => ({ playing: null, failed: null }));
+export const useRemarkAudio = create<RemarkAudioState>()(() => ({ playing: null, conversationId: '', failed: null }));
 
 let el: HTMLAudioElement | null = null;
 let seq = 0;
@@ -53,7 +55,7 @@ export function toggleRemark(conversationId: string, remarkId: string): void {
   loading = true;
   a.pause();
   usePlayer.getState().pause();
-  useRemarkAudio.setState({ playing: remarkId, failed: null });
+  useRemarkAudio.setState({ playing: remarkId, conversationId, failed: null });
   platform
     .mediaUrl(remarkAudioPath(conversationId, remarkId))
     .then(async (url) => {

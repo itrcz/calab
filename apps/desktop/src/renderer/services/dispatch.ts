@@ -36,7 +36,7 @@ import { isGuest, rolesOf, useWorkspaces } from '../stores/workspaces';
 import { resyncLoadedRooms, resyncPins, retryFailedLoads } from './chat';
 import { resyncGateway } from './gateway';
 import { queryClient } from '../lib/queryClient';
-import { onRoomConversation } from '../features/conversations/data';
+import { onRoomConversation, resyncConversations } from '../features/conversations/events';
 import { onRecordingCardUpdate } from '../lib/recordingTranscriptCache';
 import './users';
 import { bansKey, deactivatedKey, formerMembersKey } from '../lib/moderation';
@@ -334,6 +334,8 @@ export function applyDispatch(ev: DispatchEvent): void {
       void checkWebVersion();
       // The office editor (ADR-0143): on / off and the format map, as this server has them now.
       void loadOfficeCaps();
+      // «Переговоры» (ADR-0200 §7): a hidden remark's event may have been missed while away.
+      resyncConversations();
       // Balance billing (ADR-0080): a BILLING_UPDATE may have been missed while away.
       resyncBilling(new Set(r.workspaces.map((w) => w.workspace?.id ?? '')));
       return;

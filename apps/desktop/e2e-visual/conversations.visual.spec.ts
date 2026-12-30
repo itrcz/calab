@@ -43,6 +43,25 @@ test('conversations', async ({ open, win, mock, shot, theme }) => {
   await expect(detail.getByRole('button', { name: 'Прослушать реплику' }).first()).toBeVisible();
   await win.mouse.move(0, 0);
   await checkpoint(shot, 'conversations-detail');
+
+  // A hidden remark (ADR-0200 §7): no text, only who hid it; «…» brings it back; the owner opens it.
+  const hidden = detail.getByTestId('conversation-remark').filter({ has: win.getByTestId('conversation-remark-reveal') });
+  await expect(hidden).toContainText('Скрыл(а) Борис Петров');
+  await expect(detail.getByText('двести миллионов строк')).toHaveCount(0);
+  await hidden.scrollIntoViewIfNeeded();
+  await checkpoint(shot, 'conversations-remark-hidden');
+  if (theme !== 'light') {
+    await hidden.hover();
+    await hidden.getByTestId('conversation-remark-actions').click();
+    await expect(win.getByRole('menuitem', { name: 'Вернуть реплику' })).toBeVisible();
+    await checkpoint(shot, 'conversations-remark-menu');
+    await win.keyboard.press('Escape');
+    await detail.getByTestId('conversation-remark-reveal').click();
+    await expect(detail.getByTestId('conversation-remark-revealed')).toContainText('двести миллионов строк');
+    await expect(detail.getByTestId('conversation-remark-revealed')).toContainText('Видно только вам');
+    await win.mouse.move(0, 0);
+    await checkpoint(shot, 'conversations-remark-revealed');
+  }
   await detail.getByTestId('conversation-back').click();
 
   if (theme !== 'light') {

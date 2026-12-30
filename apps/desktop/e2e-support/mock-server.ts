@@ -558,6 +558,7 @@ import {
   SearchType,
   ListConversationsResponseSchema,
   GetConversationResponseSchema,
+  GetHiddenRemarkResponseSchema,
   AskConversationsRequestSchema,
   AskConversationsResponseSchema,
   AskConversationsResult,
@@ -8529,10 +8530,48 @@ class MockImpl {
           name: r.name,
           startedAt: timestampFromMs(r.atMs),
           durationMs: r.durationMs,
+          text: r.hidden ? '' : r.text,
+          status: r.status,
+          hasAudio: r.hasAudio && !conv.audioDeleted && !r.hidden,
+          ...(r.hidden ? { hidden: true, hiddenBy: r.hidden.by, hiddenByName: r.hidden.byName, hiddenAt: timestampFromMs(r.hidden.atMs) } : {}),
+        })),
+      });
+    });
+    // ADR-0200 §7: hide / bring back (204) and the hidden text for the owner (the rights are the server's, tested there).
+    const remarkOf = (c: Ctx): MockConversation['remarks'][number] => {
+      const r = readableRemarks(find(c.params[0] ?? '')).find((x) => x.id === c.params[1]);
+      if (!r) throw notFound('remark not found');
+      return r;
+    };
+    this.route('POST', '/api/conversations/:id/remarks/:rid/hide', (c) => {
+      const me = this.uid(c);
+      const r = remarkOf(c);
+      r.hidden ??= { by: me, byName: this.state.users.get(me)?.user.displayName ?? '', atMs: r.atMs + 60_000 };
+      noContent(c.res);
+    });
+    this.route('DELETE', '/api/conversations/:id/remarks/:rid/hide', (c) => {
+      this.uid(c);
+      delete remarkOf(c).hidden;
+      noContent(c.res);
+    });
+    this.route('GET', '/api/conversations/:id/remarks/:rid/hidden', (c) => {
+      this.uid(c);
+      const r = remarkOf(c);
+      if (!r.hidden) throw notFound('remark not found');
+      sendMsg(c.res, 200, GetHiddenRemarkResponseSchema, {
+        remark: {
+          id: r.id,
+          userId: r.userId,
+          name: r.name,
+          startedAt: timestampFromMs(r.atMs),
+          durationMs: r.durationMs,
           text: r.text,
           status: r.status,
-          hasAudio: r.hasAudio && !conv.audioDeleted,
-        })),
+          hidden: true,
+          hiddenBy: r.hidden.by,
+          hiddenByName: r.hidden.byName,
+          hiddenAt: timestampFromMs(r.hidden.atMs),
+        },
       });
     });
     this.route('GET', '/api/conversations/:id/remarks/:rid/audio', (c) => {

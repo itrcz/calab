@@ -1,6 +1,5 @@
 import { timestampDate, type Timestamp } from '@bufbuild/protobuf/wkt';
-import { ConversationAccess, ConversationStatus, RoomType, type Conversation, type Room, type RoomConversation, type SearchHit } from '@calaba/protocol';
-import { queryClient } from '../../lib/queryClient';
+import { ConversationAccess, ConversationStatus, RoomType, type Conversation, type Room, type SearchHit } from '@calaba/protocol';
 import { isTempRoom } from '../../lib/tempRooms';
 import { useWorkspaces } from '../../stores/workspaces';
 
@@ -10,7 +9,7 @@ export const useRagAvailable = (workspaceId: string): boolean => useWorkspaces((
 /**
  * The «Переговоры» section (ADR-0181 §5.6, stage 3c): the data side — query keys, the rows the
  * list shows (a room's conversations and search hits in one shape), filters → request
- * parameters, ROOM_CONVERSATION. What the caller may read is decided by the server (one
+ * parameters (ROOM_CONVERSATION: events.ts). What the caller may read is decided by the server (one
  * visibility rule); the client only hides the section where recording cannot run.
  */
 
@@ -28,14 +27,26 @@ export function hasConversations(room: Pick<Room, 'type' | 'expiresAt' | 'worksp
 /** WorkspaceSnapshot.crr_available of a workspace (false until known). */
 export const useCrrAvailable = (workspaceId: string | null | undefined): boolean => useWorkspaces((s) => (workspaceId ? !!s.byId[workspaceId]?.crrAvailable : false));
 
-/** ROOM_CONVERSATION: a conversation was opened / closed / finished / lost its audio / deleted. */
-export function onRoomConversation(e: RoomConversation): void {
-  void queryClient.invalidateQueries({ queryKey: conversationsKey(e.roomId) });
-  void queryClient.invalidateQueries({ queryKey: conversationSearchKey(e.workspaceId) });
-  const id = e.conversation?.id;
-  if (!id) return;
-  if (e.conversation?.deleted) queryClient.removeQueries({ queryKey: conversationKey(id) });
-  else void queryClient.invalidateQueries({ queryKey: conversationKey(id) });
+/** What I may do with one remark (ADR-0200 §7). The server checks the same; this only hides the UI. */
+export interface RemarkRights {
+  guest: boolean;
+  /** I am the remark's author. */
+  mine: boolean;
+  /** MANAGE_RECORDINGS in the room (computePermissions). */
+  manage: boolean;
+  /** I am the workspace owner. */
+  owner: boolean;
+  /** The room is private and «Владелец видит приватное» is off: the owner opens nothing there. */
+  closedRoom: boolean;
+}
+
+export function remarkActions(r: RemarkRights, hidden: boolean): { hide: boolean; unhide: boolean; reveal: boolean } {
+  const may = !r.guest && (r.mine || r.manage);
+  return {
+    hide: !hidden && may,
+    unhide: hidden && !r.guest && (may || r.owner),
+    reveal: hidden && !r.guest && r.owner && !r.closedRoom,
+  };
 }
 
 /** One row of the list: a conversation of the room, or a search hit (a remark, or a conversation without q). */
