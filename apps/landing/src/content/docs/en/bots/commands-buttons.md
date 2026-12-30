@@ -217,6 +217,7 @@ bot.on('callback', async (c) => {
 - The bot gets an ordinary `botCallback` with this button's `buttonId`, for example to remove the draft's buttons. The event does not tell whether the person sent the text.
 - `allowedUserIds` works as for any button: the server refuses everyone else and nothing is inserted.
 - If the field already has text, the new text goes to the end after a blank line.
+- Invisible characters (zero-width, direction overrides, Unicode tags) are dropped on insertion.
 - Errors when sending are `422 VALIDATION` with a `reason`: `BUTTON_TEXT_REQUIRED` (blank text), `BUTTON_TEXT_TOO_LONG` (over 4000 characters), `KEYBOARD_TEXT_TOO_LONG` (over 16,000 per keyboard); `used` and `limit` carry the size and the limit.
 - An app older than this feature can't run the button: the server answers `409 BUTTON_UNAVAILABLE` and the bot gets no event. Repeat the draft in the message text so that it can be copied.
 
