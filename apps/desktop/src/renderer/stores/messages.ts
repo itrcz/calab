@@ -203,6 +203,29 @@ export function mergeAscending(items: readonly ChatMessage[], page: readonly Mes
   return out;
 }
 
+/** The unsent rows a server page does not already hold: a landed one would hang next to its copy. */
+function unlanded(items: readonly ChatMessage[], page: readonly Message[]): ChatMessage[] {
+  const nonces = new Set(page.map((m) => m.nonce).filter(Boolean));
+  return items.filter((c) => c.status !== 'sent' && !nonces.has(c.msg.nonce));
+}
+
+/**
+ * The first page (newest first) of a window that is not loaded yet. Such a window holds only my
+ * own sends made without opening the room («Отправить в чат…», CBF-354): the unsent ones and
+ * those the server already confirmed. A confirmed one older than a partial page would leave a
+ * hole above it, so it is dropped and comes back by paging.
+ */
+function firstPage(items: readonly ChatMessage[], page: readonly Message[], hasMore: boolean): ChatMessage[] {
+  const oldest = page[page.length - 1]?.id ?? '';
+  const own = items.filter((c) => c.status === 'sent' && (!hasMore || c.msg.id > oldest)).map((c) => c.msg);
+  return [...mergeAscending([...page].reverse().map(sent), own), ...unlanded(items, page)];
+}
+
+/** Is `m` already a row of this window: by id, or as the unsent copy with its nonce. */
+function holds(r: RoomMessages, m: Message): boolean {
+  return keyIndex(r.items).has(m.id) || (m.nonce !== '' && r.items.some((c) => c.status !== 'sent' && c.msg.nonce === m.nonce));
+}
+
 export interface UpsertOptions {
   /** REST responses carry a meaningful `Reaction.me`; events don't (proto/message.proto). */
   rest?: boolean;
@@ -326,7 +349,7 @@ export function mergeLatest<W extends RoomMessages>(r: W, latestDesc: Message[],
   const page = [...latestDesc].reverse();
   const oldest = page[0]?.id ?? '';
   const sentItems = r.items.filter((c) => c.status === 'sent');
-  const pending = r.items.filter((c) => c.status !== 'sent');
+  const pending = unlanded(r.items, latestDesc);
   const newestKnown = sentItems[sentItems.length - 1]?.msg.id ?? '';
   const prev = new Map(sentItems.map((c) => [c.msg.id, c]));
   // Keep reactions' `me` flags we knew (the page from REST carries them too; prefer the page).
@@ -428,11 +451,10 @@ export const useMessages = create<MessagesState>()((rawSet, get) => {
       set((s) => {
         const r = room(s, roomId);
         const known = keyIndex(r.items);
-        const older = page
-          .filter((m) => !known.has(m.id))
-          .reverse()
-          .map((m) => sent(m));
-        const next = capNewest({ ...r, items: [...older, ...r.items], hasMoreBefore: hasMore, loading: false, loaded: true, error: null });
+        const items = r.loaded
+          ? [...page.filter((m) => !known.has(m.id)).reverse().map(sent), ...r.items]
+          : firstPage(r.items, page, hasMore);
+        const next = capNewest({ ...r, items, hasMoreBefore: hasMore, loading: false, loaded: true, error: null });
         return { rooms: { ...s.rooms, [roomId]: next } };
       }),
     appendPage: (roomId, page, hasMore) =>
@@ -443,7 +465,7 @@ export const useMessages = create<MessagesState>()((rawSet, get) => {
       }),
     setWindow: (roomId, asc, hasMoreBefore, hasMoreAfter) =>
       set((s) => {
-        const pending = room(s, roomId).items.filter((c) => c.status !== 'sent');
+        const pending = unlanded(room(s, roomId).items, asc);
         return {
           rooms: {
             ...s.rooms,
@@ -458,7 +480,9 @@ export const useMessages = create<MessagesState>()((rawSet, get) => {
         const pins = updatePins(s.pins[m.roomId], m);
         const pinsPatch = pins !== s.pins[m.roomId] ? { pins: { ...s.pins, [m.roomId]: pins } } : {};
         const r = s.rooms[m.roomId];
-        if (!r?.loaded) return pinsPatch; // not open: fetched fresh when opened
+        // Not open: fetched fresh when opened. My own send into such a room («Отправить в чат…»,
+        // CBF-354) still has its optimistic row there, and the server's copy must replace it.
+        if (!r || (!r.loaded && !holds(r, m))) return pinsPatch;
         const next = upsertWindow(r, m, opts);
         return next === r ? pinsPatch : { ...pinsPatch, rooms: { ...s.rooms, [m.roomId]: next } };
       });

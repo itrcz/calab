@@ -153,3 +153,32 @@ describe('resync after a fresh IDENTIFY (mergeLatest)', () => {
     expect(keys()).toEqual(['0001', 'local:n1']);
   });
 });
+
+describe('own send into a room that was not opened (CBF-354)', () => {
+  const rows = () => useMessages.getState().rooms['n']?.items.map((c) => [c.key, c.status]);
+  const send = (): void => {
+    const s = useMessages.getState();
+    s.addPending('n', { key: 'local:x', msg: create(MessageSchema, { roomId: 'n', nonce: 'x' }), status: 'pending' });
+    s.upsert(create(MessageSchema, { id: '0005', roomId: 'n', nonce: 'x' }), { rest: true });
+  };
+  const at = (id: string) => create(MessageSchema, { id, roomId: 'n' });
+
+  it('the server copy replaces the optimistic row; others stay ignored', () => {
+    send();
+    useMessages.getState().upsert(at('0006'));
+    expect(rows()).toEqual([['0005', 'sent']]);
+    expect(useMessages.getState().rooms['n']?.loaded).toBe(false);
+  });
+
+  it('the first page merges with it in order, also when the page was read before the send', () => {
+    send();
+    useMessages.getState().prependPage('n', [at('0004'), at('0003')], true);
+    expect(rows()).toEqual([['0003', 'sent'], ['0004', 'sent'], ['0005', 'sent']]);
+  });
+
+  it('a send older than a partial first page is left to paging (no hole)', () => {
+    send();
+    useMessages.getState().prependPage('n', [at('0009'), at('0008')], true);
+    expect(rows()).toEqual([['0008', 'sent'], ['0009', 'sent']]);
+  });
+});

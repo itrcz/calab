@@ -149,7 +149,8 @@ export async function loadOlder(roomId: string, first = false): Promise<void> {
   if (st?.loaded && !st.hasMoreBefore) return;
   const gen = beginLoad(roomId);
   try {
-    const oldest = st?.items.find((c) => c.status === 'sent')?.msg.id;
+    // A window not loaded yet may hold a confirmed send of mine (CBF-354): that is no page cursor.
+    const oldest = st?.loaded ? st.items.find((c) => c.status === 'sent')?.msg.id : undefined;
     const res = await listPage(roomId, { ...(oldest ? { before: oldest } : {}), limit: PAGE });
     if (!isCurrent(roomId, gen)) return; // superseded by a retry
     useMessages.getState().prependPage(roomId, res.messages, res.hasMore);
