@@ -1035,6 +1035,15 @@ test('m-conversations', async ({ page }) => {
   await expect(sheet.getByTestId('conversation-summary')).toContainText('решили выпустить в пятницу');
   await expect(sheet.getByTestId('conversation-remark').first()).toBeVisible();
   await checkpoint(page, 'm-conversation-detail');
+  // A hidden remark (ADR-0200 §7): its «…», then the text the owner opens.
+  const hidden = sheet.getByTestId('conversation-remark').filter({ has: page.getByTestId('conversation-remark-reveal') });
+  await hidden.getByTestId('conversation-remark-actions').tap();
+  await expect(page.getByRole('menuitem', { name: 'Вернуть реплику' })).toBeVisible();
+  await checkpoint(page, 'm-conversation-remark-menu');
+  await page.keyboard.press('Escape');
+  await sheet.getByTestId('conversation-remark-reveal').tap();
+  await expect(sheet.getByTestId('conversation-remark-revealed')).toContainText('двести миллионов строк');
+  await checkpoint(page, 'm-conversation-remark-revealed');
   // «Спросить» where RAG runs (ADR-0186 §6): the answer with citation chips and its sources.
   await sheet.getByTestId('conversation-back').tap();
   mock.seedAsk();

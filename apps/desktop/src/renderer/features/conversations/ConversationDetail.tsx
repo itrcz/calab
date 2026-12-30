@@ -1,9 +1,10 @@
 import { timestampDate } from '@bufbuild/protobuf/wkt';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ConversationAccess, ConversationStatus, RemarkStatus, WorkspaceRole, type ConversationRemark } from '@calaba/protocol';
-import { ChevronLeft, Ellipsis, Pause, Play } from 'lucide-react';
-import { memo, useMemo, type ReactNode } from 'react';
+import { ConversationAccess, ConversationStatus, RemarkStatus, WorkspaceRole, type ConversationRemark, type RoomConversation } from '@calaba/protocol';
+import { ChevronLeft, Ellipsis, EyeOff, Pause, Play } from 'lucide-react';
+import { memo, useEffect, useMemo, type ReactNode } from 'react';
 import { Virtuoso } from 'react-virtuoso';
+import { useShallow } from 'zustand/react/shallow';
 import * as Dropdown from '../../components/radix/dropdown-menu';
 import { Avatar } from '../../components/Avatar';
 import { confirmAction } from '../../components/Confirm';
@@ -11,13 +12,16 @@ import { Button, IconButton, Spinner, cx } from '../../components/ui';
 import { t } from '../../i18n';
 import { api } from '../../lib/api/endpoints';
 import { fmt } from '../../lib/format';
-import { mayManageRecordings } from '../../lib/permissions';
+import { can, isPrivateObject, mayManageRecordings, roomPerms } from '../../lib/permissions';
+import { useRooms } from '../../stores/rooms';
 import { useSession } from '../../stores/session';
 import { toast } from '../../stores/toasts';
 import { useMemberRoles, useWorkspaces } from '../../stores/workspaces';
 import { menuBox, menuItem } from '../shell/menu';
 import { StatusChip, timeLine } from './bits';
-import { conversationKey, conversationSearchKey, conversationsKey } from './data';
+import { conversationKey, conversationSearchKey, conversationsKey, remarkActions } from './data';
+import { onRoomConversation } from './events';
+import { conceal, hiddenRemarkOptions, reveal, useRevealed } from './hidden';
 import { toggleRemark, useRemarkAudio } from './remarkAudio';
 
 /**
@@ -25,7 +29,9 @@ import { toggleRemark, useRemarkAudio } from './remarkAudio';
  * of the whole conversation), the remarks — time, name, text — each played by a click (an
  * <audio>, never WebAudio). A partial participant sees the remarks they heard and a line saying
  * so; MANAGE_RECORDINGS alone sees the times. «…»: delete the audio / the conversation
- * (MANAGE_RECORDINGS; the server decides).
+ * (MANAGE_RECORDINGS; the server decides). A hidden remark (ADR-0200 §7) comes without its text:
+ * a plaque says who hid it, the workspace owner may open it (hidden.ts); the remark's «…» hides
+ * or brings it back.
  */
 export function ConversationDetail({ workspaceId, conversationId, remarkId, onBack }: { workspaceId: string; conversationId: string; remarkId: string; onBack: () => void }): ReactNode {
   const q = useQuery({ queryKey: conversationKey(conversationId), queryFn: ({ signal }) => api.conversations.get(conversationId, signal) });
@@ -34,6 +40,17 @@ export function ConversationDetail({ workspaceId, conversationId, remarkId, onBa
   const guest = roles.some((r) => r.builtin === WorkspaceRole.GUEST);
   const canDelete = !guest && mayManageRecordings(roles);
   const c = q.data?.conversation;
+  const roomId = c?.roomId ?? '';
+  // MANAGE_RECORDINGS in the room (computePermissions); a room not in the list (archived): my roles' own.
+  const manage = useRooms((s) => {
+    const room = s.byId[roomId];
+    return !guest && (room ? can(roomPerms(roles, me, room), 'MANAGE_RECORDINGS') : mayManageRecordings(roles));
+  });
+  const privateRoom = useRooms((s) => isPrivateObject(s.byId[roomId]));
+  const owner = useWorkspaces((s) => !!me && s.byId[workspaceId]?.ws.ownerId === me);
+  const seesPrivate = useWorkspaces((s) => !!s.byId[workspaceId]?.ws.ownerSeesPrivate);
+  const closedRoom = privateRoom && !seesPrivate;
+  useEffect(() => () => conceal(conversationId), [conversationId]); // an opened text dies with the view
   const remarks = q.data?.remarks;
   const focus = useMemo(() => (remarkId && remarks ? remarks.findIndex((r) => r.id === remarkId) : -1), [remarkId, remarks]);
 
@@ -85,13 +102,28 @@ export function ConversationDetail({ workspaceId, conversationId, remarkId, onBa
               data={remarks}
               {...(focus >= 0 ? { initialTopMostItemIndex: { index: focus, align: 'center' as const } } : {})}
               computeItemKey={(_i, r) => r.id}
-              itemContent={(i, r) => <RemarkRow remark={r} conversationId={conversationId} workspaceId={workspaceId} focus={i === focus} audio={!c.audioDeleted} />}
+              itemContent={(i, r) => (
+                <RemarkRow
+                  remark={r}
+                  conversationId={conversationId}
+                  roomId={c.roomId}
+                  workspaceId={workspaceId}
+                  focus={i === focus}
+                  audio={!c.audioDeleted}
+                  guest={guest}
+                  mine={!!me && r.userId === me}
+                  manage={manage}
+                  owner={owner}
+                  closedRoom={closedRoom}
+                />
+              )}
             />
           ) : (
             <div className="grid min-h-24 place-items-center text-body text-muted">{t('conv.noRemarks')}</div>
           )}
         </>
       )}
+      <RevealKeeper conversationId={conversationId} />
     </div>
   );
 }
@@ -99,26 +131,39 @@ export function ConversationDetail({ workspaceId, conversationId, remarkId, onBa
 const RemarkRow = memo(function RemarkRow({
   remark,
   conversationId,
+  roomId,
   workspaceId,
   focus,
   audio,
+  guest,
+  mine,
+  manage,
+  owner,
+  closedRoom,
 }: {
   remark: ConversationRemark;
   conversationId: string;
+  roomId: string;
   workspaceId: string;
   focus: boolean;
   audio: boolean;
+  guest: boolean;
+  mine: boolean;
+  manage: boolean;
+  owner: boolean;
+  closedRoom: boolean;
 }): ReactNode {
   const playing = useRemarkAudio((s) => s.playing === remark.id);
   const failed = useRemarkAudio((s) => s.failed === remark.id);
   const fileId = useWorkspaces((s) => (remark.userId ? s.byId[workspaceId]?.members[remark.userId]?.user?.avatarFileId || s.users[remark.userId]?.avatarFileId || '' : ''));
   const at = remark.startedAt ? timestampDate(remark.startedAt) : null;
-  const playable = audio && remark.hasAudio;
+  const playable = audio && remark.hasAudio && !remark.hidden;
+  const actions = remarkActions({ guest, mine, manage, owner, closedRoom }, remark.hidden);
   const text =
     remark.text ||
     (remark.status === RemarkStatus.PENDING ? t('conv.remarkPending') : remark.status === RemarkStatus.FAILED || remark.status === RemarkStatus.SKIPPED ? t('conv.remarkFailed') : '');
   return (
-    <div className={cx('flex items-start gap-2 rounded-[var(--radius-row)] px-2 py-1.5', (focus || playing) && 'bg-accent/12')} data-testid="conversation-remark">
+    <div className={cx('group flex items-start gap-2 rounded-[var(--radius-row)] px-2 py-1.5', (focus || playing) && 'bg-accent/12')} data-testid="conversation-remark">
       {playable ? (
         <IconButton size="sm" label={playing ? t('conv.stop') : t('conv.play')} onClick={() => toggleRemark(conversationId, remark.id)} active={playing}>
           {playing ? <Pause className="size-3.5" /> : <Play className="size-3.5" />}
@@ -132,12 +177,109 @@ const RemarkRow = memo(function RemarkRow({
           {remark.userId ? <Avatar userId={remark.userId} name={remark.name} size={16} className="mr-1 align-middle" {...(fileId ? { fileId } : {})} /> : null}
           {remark.name}
         </span>
-        <span className={cx('selectable break-words text-body', remark.text ? 'text-fg' : 'italic text-muted')}>{text}</span>
+        {remark.hidden ? (
+          <HiddenText remark={remark} conversationId={conversationId} mayReveal={actions.reveal} />
+        ) : (
+          <span className={cx('selectable break-words text-body', remark.text ? 'text-fg' : 'italic text-muted')}>{text}</span>
+        )}
         {failed ? <span className="ml-1.5 text-caption text-danger-text">{t('conv.audioFailed')}</span> : null}
       </span>
+      {actions.hide || actions.unhide ? (
+        <RemarkMenu conversationId={conversationId} roomId={roomId} workspaceId={workspaceId} remarkId={remark.id} hidden={remark.hidden} />
+      ) : null}
     </div>
   );
 });
+
+/**
+ * In place of a hidden remark's text: who hid it and when. A button («Показать») for the workspace
+ * owner only; the opened text shows under it (read from its own query, RevealKeeper).
+ */
+function HiddenText({ remark, conversationId, mayReveal }: { remark: ConversationRemark; conversationId: string; mayReveal: boolean }): ReactNode {
+  const open = useRevealed((s) => s.ids.has(remark.id)) && mayReveal;
+  const q = useQuery({ ...hiddenRemarkOptions(conversationId, remark.id), enabled: false });
+  const at = remark.hiddenAt ? timestampDate(remark.hiddenAt) : null;
+  const who = remark.hiddenByName ? t('conv.hiddenBy', { name: remark.hiddenByName }) : t('conv.hidden');
+  const label = (
+    <>
+      <EyeOff className="size-3.5 shrink-0" aria-hidden />
+      <span className="min-w-0 truncate">{at ? `${who} · ${fmt.dateTime(at, 'short')}` : who}</span>
+    </>
+  );
+  const plaque = 'inline-flex max-w-full items-center gap-1.5 rounded-full bg-hover px-2 py-0.5 align-middle text-caption text-muted';
+  const text = open ? q.data?.remark?.text : undefined;
+  return (
+    <>
+      {mayReveal && !open ? (
+        <button
+          type="button"
+          className={cx(plaque, "relative hover:text-fg mobile:after:absolute mobile:after:inset-x-0 mobile:after:-inset-y-3 mobile:after:content-['']")}
+          onClick={() => reveal(conversationId, remark.id)}
+          data-inline-target
+          data-testid="conversation-remark-reveal"
+        >
+          {label}
+          <span className="shrink-0 font-semibold text-accent-text">{t('conv.show')}</span>
+        </button>
+      ) : (
+        <span className={plaque} data-testid="conversation-remark-hidden">
+          {label}
+        </span>
+      )}
+      {open ? (
+        <span className="mt-1 block rounded-[var(--radius-row)] bg-hover/60 px-2 py-1" data-testid="conversation-remark-revealed">
+          {text !== undefined ? (
+            <>
+              <span className="selectable block break-words text-body text-fg">{text}</span>
+              <span className="block text-caption text-muted">{t('conv.onlyYou')}</span>
+            </>
+          ) : (
+            <Spinner className="size-4" />
+          )}
+        </span>
+      ) : null}
+    </>
+  );
+}
+
+/** «…» of a remark: hide it or bring it back, with a confirmation. */
+function RemarkMenu({ conversationId, roomId, workspaceId, remarkId, hidden }: { conversationId: string; roomId: string; workspaceId: string; remarkId: string; hidden: boolean }): ReactNode {
+  const run = async (): Promise<void> => {
+    const ok = hidden
+      ? await confirmAction(t('conv.unhideTitle'), t('conv.unhideText'), t('conv.unhide'), 'primary')
+      : await confirmAction(t('conv.hideTitle'), t('conv.hideText'), t('conv.hide'), 'primary');
+    if (!ok) return;
+    try {
+      await (hidden ? api.conversations.unhideRemark(conversationId, remarkId) : api.conversations.hideRemark(conversationId, remarkId));
+    } catch (e) {
+      toast.fail(e);
+      return;
+    }
+    // What the event does, without waiting for it.
+    onRoomConversation({ workspaceId, roomId, conversation: { id: conversationId }, remarksChanged: true } as RoomConversation);
+  };
+  return (
+    <Dropdown.Root modal={false}>
+      <Dropdown.Trigger asChild>
+        <IconButton
+          size="sm"
+          label={t('conv.remarkActions')}
+          className="opacity-0 focus-visible:opacity-100 group-hover:opacity-100 data-[state=open]:opacity-100 mobile:opacity-100"
+          data-testid="conversation-remark-actions"
+        >
+          <Ellipsis className="size-4" />
+        </IconButton>
+      </Dropdown.Trigger>
+      <Dropdown.Portal>
+        <Dropdown.Content align="end" sideOffset={6} collisionPadding={16} className={menuBox}>
+          <Dropdown.Item className={menuItem} onSelect={() => void run()}>
+            {hidden ? t('conv.unhide') : t('conv.hide')}
+          </Dropdown.Item>
+        </Dropdown.Content>
+      </Dropdown.Portal>
+    </Dropdown.Root>
+  );
+}
 
 function DeleteMenu({ conversationId, roomId, workspaceId, audio, onDeleted }: { conversationId: string; roomId: string; workspaceId: string; audio: boolean; onDeleted: () => void }): ReactNode {
   const qc = useQueryClient();
@@ -182,4 +324,20 @@ function DeleteMenu({ conversationId, roomId, workspaceId, audio, onDeleted }: {
       </Dropdown.Portal>
     </Dropdown.Root>
   );
+}
+
+/** Requests and holds the texts opened in a conversation; renders nothing. */
+export function RevealKeeper({ conversationId }: { conversationId: string }): ReactNode {
+  const ids = useRevealed(useShallow((s) => [...s.ids].filter(([, c]) => c === conversationId).map(([r]) => r)));
+  return ids.map((id) => <Keep key={id} conversationId={conversationId} remarkId={id} />);
+}
+
+function Keep({ conversationId, remarkId }: { conversationId: string; remarkId: string }): null {
+  const { error } = useQuery({ ...hiddenRemarkOptions(conversationId, remarkId), notifyOnChangeProps: ['error'] });
+  useEffect(() => {
+    if (!error) return;
+    toast.fail(error);
+    conceal(conversationId, remarkId);
+  }, [error, conversationId, remarkId]);
+  return null;
 }
