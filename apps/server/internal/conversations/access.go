@@ -139,14 +139,21 @@ func ShownText(p string) string { return "CASE WHEN " + Shown(p) + " THEN " + p 
 // checks the remarks themselves: a wrong cut or a late phrase makes the chunk unfindable, never
 // leaks it). Times (MANAGE_RECORDINGS without the bit) finds no chunks. The first EXISTS is
 // implied by the NOT EXISTS (save an empty range) and makes a stranger's chunk one probe of the
-// presence key. Goes in the same WHERE as the match: nothing is ranked before it. A chunk with a
-// hidden remark in its range is nobody's, on the same grounds: hiding deletes such chunks and the
-// cut makes none (hidden.go, cut), the rule does not rely on it.
+// presence key. Goes in the same WHERE as the match: nothing is ranked before it. Always with
+// ChunkShown.
 func (b *Bound) Chunk(k string) string {
-	return "((" + k + ".room_id = ANY(" + b.F() + ") AND NOT EXISTS (SELECT 1 FROM crr_phrases kh WHERE " + ChunkRemarks(k, "kh") + " AND NOT " + Shown("kh") + "))" +
-		" OR (" + k + ".room_id = ANY(" + b.H() + ")" +
+	return "(" + k + ".room_id = ANY(" + b.F() + ") OR (" + k + ".room_id = ANY(" + b.H() + ")" +
 		" AND EXISTS (SELECT 1 FROM crr_presence kp WHERE kp.conversation_id = " + k + ".conversation_id AND kp.user_id = " + b.U() + ")" +
-		" AND NOT EXISTS (SELECT 1 FROM crr_phrases kr WHERE " + ChunkRemarks(k, "kr") + " AND NOT (" + Shown("kr") + " AND " + b.heard("kr") + "))))"
+		" AND NOT EXISTS (SELECT 1 FROM crr_phrases kr WHERE " + ChunkRemarks(k, "kr") + " AND NOT " + b.heard("kr") + ")))"
+}
+
+// ChunkShown is the condition that no remark in the range of chunk k is hidden (ADR-0200 §7): such
+// a chunk is nobody's. Hiding deletes the chunks over the remark and the cut makes none (hidden.go,
+// cut); the search does not rely on it (a wrong cut, an older pod's). Apart from Chunk because of
+// its cost: a probe of the remarks for each chunk, so the ranked search asks it in the order of
+// the rank, until the page is full, and not of every match.
+func ChunkShown(k string) string {
+	return "NOT EXISTS (SELECT 1 FROM crr_phrases kh WHERE " + ChunkRemarks(k, "kh") + " AND NOT " + Shown("kh") + ")"
 }
 
 // ChunkPeople is the people filter of chunk k (ADR-0186 §4), the rule of PeopleSQL at the level of

@@ -40,7 +40,7 @@ func TestHiddenRemarkLeavesByOneRoute(t *testing.T) {
 	if st, _ := setMemberRoles(o, wid, aud.id, newRole(t, o, wid, "Аудитор записей", perm.ViewConversations).GetId()); st != 200 {
 		t.Fatalf("auditor role: %d", st)
 	}
-	const secret = "увольнение"
+	const hiddenWord = "увольнение"
 	conv, p := crrSeed(t, wid, rid,
 		[]crrRemark{{bob.id, 1, "бюджет релиза согласован"}, {bob.id, 1.2, "готовим увольнение Петрова"}, {carol.id, 1.4, "дизайн релиза готов"}},
 		[]crrPresence{{bob.id, 0, -1}, {carol.id, 0, -1}, {gus.id, 0, -1}})
@@ -90,7 +90,7 @@ func TestHiddenRemarkLeavesByOneRoute(t *testing.T) {
 	has := func() (out []string) {
 		t.Helper()
 		note := func(name, body string) {
-			if strings.Contains(strings.ToLower(body), secret) || strings.Contains(body, "Петров") {
+			if strings.Contains(strings.ToLower(body), hiddenWord) || strings.Contains(body, "Петров") {
 				out = append(out, name)
 			}
 		}
@@ -102,12 +102,12 @@ func TestHiddenRemarkLeavesByOneRoute(t *testing.T) {
 			}
 			call("archive", "GET", base, nil)
 			call("list", "GET", "/api/rooms/"+rid+"/conversations", nil)
-			call("search", "GET", "/api/search?"+url.Values{"scope": {wid}, "type": {"conversations"}, "q": {secret}}.Encode(), nil)
+			call("search", "GET", "/api/search?"+url.Values{"scope": {wid}, "type": {"conversations"}, "q": {hiddenWord}}.Encode(), nil)
 			call("search by the filters", "GET", "/api/search?"+url.Values{"scope": {wid}, "type": {"conversations"}, "room": {rid}}.Encode(), nil)
-			call("search everything", "GET", "/api/search?"+url.Values{"scope": {wid}, "q": {secret}}.Encode(), nil)
+			call("search everything", "GET", "/api/search?"+url.Values{"scope": {wid}, "q": {hiddenWord}}.Encode(), nil)
 			for _, m := range []v1.ConversationSearchMode{v1.ConversationSearchMode_CONVERSATION_SEARCH_MODE_UNSPECIFIED,
 				v1.ConversationSearchMode_CONVERSATION_SEARCH_MODE_WORDS, v1.ConversationSearchMode_CONVERSATION_SEARCH_MODE_MEANING} {
-				call("rag "+m.String(), "POST", "/api/conversations/search", &v1.SearchConversationsRequest{Query: secret + " бюджет", WorkspaceId: wid, Mode: m})
+				call("rag "+m.String(), "POST", "/api/conversations/search", &v1.SearchConversationsRequest{Query: hiddenWord + " бюджет", WorkspaceId: wid, Mode: m})
 			}
 			call("ask", "POST", "/api/conversations/ask", &v1.AskConversationsRequest{Question: "кого готовим и какой бюджет?", WorkspaceId: wid})
 			for _, sent := range fake.take() {
@@ -116,7 +116,7 @@ func TestHiddenRemarkLeavesByOneRoute(t *testing.T) {
 		}
 		for name, access := range mcp {
 			for tool, args := range map[string]map[string]any{
-				"conversations": {"room": rid}, "conversation": {"conversation": conv.String()}, "conversations_search": {"query": secret + " бюджет"}} {
+				"conversations": {"room": rid}, "conversation": {"conversation": conv.String()}, "conversations_search": {"query": hiddenWord + " бюджет"}} {
 				text, isErr := mcpToolRes(t, access, tool, args)
 				if isErr {
 					t.Fatalf("%s %s: %s", name, tool, text)
@@ -207,7 +207,7 @@ func TestHiddenRemarkLeavesByOneRoute(t *testing.T) {
 	if kinds := crrKinds(log); !slices.Contains(kinds, "remark_hide") || !slices.Contains(kinds, "remark_reveal") {
 		t.Fatalf("journal: %v", kinds)
 	}
-	if strings.Contains(string(o.lastBody), secret) {
+	if strings.Contains(string(o.lastBody), hiddenWord) {
 		t.Fatalf("the journal has the text: %s", o.lastBody)
 	}
 

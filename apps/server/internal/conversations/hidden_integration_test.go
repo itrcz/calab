@@ -25,8 +25,8 @@ import (
 	"github.com/calaba/calaba/server/internal/perm"
 )
 
-// secret is a word only the remark being hidden has.
-const secret = "увольнение"
+// hiddenWord is a word only the remark being hidden has.
+const hiddenWord = "увольнение"
 
 // as calls an archive route as user, without the app's gates before it (bots, agents: app tests).
 func (e *env) as(user uuid.UUID, method, path string) *httptest.ResponseRecorder {
@@ -65,7 +65,7 @@ func remarkPath(conv, remark uuid.UUID, what string) string {
 	return "/api/conversations/" + conv.String() + "/remarks/" + remark.String() + "/" + what
 }
 
-// hiddenFixture is a finished conversation of five remarks (the third has the secret) with a
+// hiddenFixture is a finished conversation of five remarks (the third has the hidden word) with a
 // summary that retells it, cut into one chunk with a point in the index; Alice, the author of all
 // but the first, heard everything.
 func (e *env) hiddenFixture() (conv uuid.UUID, p []uuid.UUID) {
@@ -81,10 +81,10 @@ func (e *env) hiddenFixture() (conv uuid.UUID, p []uuid.UUID) {
 	}
 	long := " и ещё несколько слов для объёма этой реплики"
 	conv, p = e.seedChunked([]rm{{e.owner(), 0, "начинаем планёрку" + long}, {e.alice, 10, "бюджет согласован" + long},
-		{e.alice, 20, "готовим " + secret + " Петрова"}, {e.alice, 30, "дизайн готов" + long}, {e.alice, 40, "релиз в пятницу" + long}},
+		{e.alice, 20, "готовим " + hiddenWord + " Петрова"}, {e.alice, 30, "дизайн готов" + long}, {e.alice, 40, "релиз в пятницу" + long}},
 		[]pr{{e.alice, 0, -1}})
 	e.exec(`UPDATE crr_phrases SET duration_ms = 11000 WHERE conversation_id = $1`, conv)
-	e.exec(`UPDATE crr_conversations SET summary = $2, summary_model = 'm', transcript_text = $2 WHERE id = $1`, conv, "Обсудили "+secret)
+	e.exec(`UPDATE crr_conversations SET summary = $2, summary_model = 'm', transcript_text = $2 WHERE id = $1`, conv, "Обсудили "+hiddenWord)
 	e.s.SetRAGWorkspaces([]uuid.UUID{e.ws})
 	e.s.Chunks(e.ctx)
 	if n := len(e.chunkIDs(conv)); n != 1 {
@@ -107,7 +107,7 @@ func (e *env) queued(chunks []uuid.UUID) int {
 // ranges are the conversation's chunks as [first remark, last remark], in order.
 func (e *env) ranges(conv uuid.UUID) [][2]uuid.UUID {
 	e.t.Helper()
-	return e.found(Viewer{User: e.alice, Full: []uuid.UUID{e.room}}, conv, "начинаем|бюджет|"+secret+"|дизайн|релиз")
+	return e.found(Viewer{User: e.alice, Full: []uuid.UUID{e.room}}, conv, "начинаем|бюджет|"+hiddenWord+"|дизайн|релиз")
 }
 
 // summaryJob is what the conversation's row says of its summary: queued in whole minutes from now.
@@ -162,7 +162,7 @@ func TestHiddenRemarkRebuild(t *testing.T) {
 		t.Fatalf("after hiding: %d chunks, %d points to delete", n, e.queued(before))
 	}
 	c := e.conversation(conv)
-	if strings.Contains(*c.TranscriptText, secret) || !strings.Contains(*c.TranscriptText, "дизайн готов") {
+	if strings.Contains(*c.TranscriptText, hiddenWord) || !strings.Contains(*c.TranscriptText, "дизайн готов") {
 		t.Fatalf("transcript_text: %q", *c.TranscriptText)
 	}
 	if st, in, sum := e.summaryJob(conv); st != "summarizing" || in != 10 || sum != nil {
@@ -173,7 +173,7 @@ func TestHiddenRemarkRebuild(t *testing.T) {
 	if got := e.ranges(conv); !slices.Equal(got, [][2]uuid.UUID{{p[0], p[1]}, {p[3], p[4]}}) {
 		t.Fatalf("chunks after hiding: %v of %v", got, p)
 	}
-	if n := e.count(`SELECT count(*) FROM crr_chunks WHERE conversation_id = $1 AND tsv @@ to_tsquery('russian', $2)`, conv, secret); n != 0 {
+	if n := e.count(`SELECT count(*) FROM crr_chunks WHERE conversation_id = $1 AND tsv @@ to_tsquery('russian', $2)`, conv, hiddenWord); n != 0 {
 		t.Fatalf("%d chunks have the hidden word", n)
 	}
 	// Not due yet; a second change inside the ten minutes waits for the same job.
@@ -189,7 +189,7 @@ func TestHiddenRemarkRebuild(t *testing.T) {
 	e.want(204, e.alice, "DELETE", remarkPath(conv, p[1], "hide"))
 	e.dueNow(conv)
 	e.s.Transcripts(e.ctx)
-	if len(sent) != 1 || strings.Contains(sent[0], secret) || !strings.Contains(sent[0], "бюджет") {
+	if len(sent) != 1 || strings.Contains(sent[0], hiddenWord) || !strings.Contains(sent[0], "бюджет") {
 		t.Fatalf("sent to the model: %q", sent)
 	}
 	if st, _, sum := e.summaryJob(conv); st != "done" || sum == nil || *sum != "Новое саммари" {
@@ -214,7 +214,7 @@ func TestHiddenRemarkRebuild(t *testing.T) {
 			t.Fatal(err)
 		}
 		rm := r.GetRemark()
-		if w.Header().Get("Cache-Control") != "no-store" || rm.GetText() != "готовим "+secret+" Петрова" || !rm.GetHidden() || rm.GetHasAudio() ||
+		if w.Header().Get("Cache-Control") != "no-store" || rm.GetText() != "готовим "+hiddenWord+" Петрова" || !rm.GetHidden() || rm.GetHasAudio() ||
 			rm.GetHiddenBy() != e.alice.String() || rm.GetHiddenByName() != "Алиса К." || rm.GetHiddenAt() == nil {
 			t.Fatalf("revealed: %v %v", w.Header(), rm)
 		}
@@ -229,7 +229,7 @@ func TestHiddenRemarkRebuild(t *testing.T) {
 	e.embedded(conv)
 	e.want(204, owner, "DELETE", remarkPath(conv, p[2], "hide"))
 	c = e.conversation(conv)
-	if st, in, sum := e.summaryJob(conv); st != "summarizing" || in != 10 || sum != nil || !strings.Contains(*c.TranscriptText, secret) {
+	if st, in, sum := e.summaryJob(conv); st != "summarizing" || in != 10 || sum != nil || !strings.Contains(*c.TranscriptText, hiddenWord) {
 		t.Fatalf("brought back: %s in %d min, %v, %q", st, in, sum, *c.TranscriptText)
 	}
 	e.s.Chunks(e.ctx)
@@ -240,7 +240,7 @@ func TestHiddenRemarkRebuild(t *testing.T) {
 	answer = fail // the failure is logged: without what was sent
 	e.exec(`UPDATE crr_conversations SET attempts = 100 WHERE id = $1`, conv)
 	e.s.Transcripts(e.ctx)
-	if len(sent) != 2 || !strings.Contains(sent[1], secret) {
+	if len(sent) != 2 || !strings.Contains(sent[1], hiddenWord) {
 		t.Fatalf("sent to the model after bringing back: %q", sent)
 	}
 	if st, _, _ := e.summaryJob(conv); st != "failed" {
@@ -275,7 +275,7 @@ func TestHiddenRemarkRebuild(t *testing.T) {
 	if !strings.Contains(out, "summary failed for good") {
 		t.Fatalf("the logs were not captured: %s", out)
 	}
-	for _, word := range []string{secret, "Петрова", "дизайн", "Обсудили"} {
+	for _, word := range []string{hiddenWord, "Петрова", "дизайн", "Обсудили"} {
 		if strings.Contains(out, word) {
 			t.Fatalf("the logs have the text of a remark (%s): %s", word, out)
 		}
@@ -329,21 +329,21 @@ func TestHiddenRemarkRaces(t *testing.T) {
 	}
 	e.dueNow(conv)
 	e.s.Transcripts(e.ctx)
-	if st, _, sum := e.summaryJob(conv); st != "done" || sum == nil || strings.Contains(*sum, secret) {
+	if st, _, sum := e.summaryJob(conv); st != "done" || sum == nil || strings.Contains(*sum, hiddenWord) {
 		t.Fatalf("the new summary: %s %v", st, sum)
 	}
 
 	// A late phrase put the conversation back into recognition, with its older texts still there.
 	e.want(204, e.alice, "DELETE", remarkPath(conv, p[2], "hide"))
-	e.exec(`UPDATE crr_conversations SET status = 'transcribing', next_at = NULL, summary = $2 WHERE id = $1`, conv, "Обсудили "+secret)
+	e.exec(`UPDATE crr_conversations SET status = 'transcribing', next_at = NULL, summary = $2 WHERE id = $1`, conv, "Обсудили "+hiddenWord)
 	e.want(204, e.alice, "POST", remarkPath(conv, p[2], "hide"))
 	c := e.conversation(conv)
-	if st, _, sum := e.summaryJob(conv); st != "transcribing" || sum != nil || strings.Contains(*c.TranscriptText, secret) {
+	if st, _, sum := e.summaryJob(conv); st != "transcribing" || sum != nil || strings.Contains(*c.TranscriptText, hiddenWord) {
 		t.Fatalf("in recognition: %s %v %q", st, sum, *c.TranscriptText)
 	}
 	e.s.Transcripts(e.ctx)
 	c = e.conversation(conv)
-	if c.Status == "transcribing" || strings.Contains(*c.TranscriptText, secret) || c.SpeechMs != 55000 {
+	if c.Status == "transcribing" || strings.Contains(*c.TranscriptText, hiddenWord) || c.SpeechMs != 55000 {
 		t.Fatalf("assembled: %s %q, %d ms (a hidden remark is still speech)", c.Status, *c.TranscriptText, c.SpeechMs)
 	}
 
@@ -352,16 +352,16 @@ func TestHiddenRemarkRaces(t *testing.T) {
 	var id uuid.UUID
 	if err := e.d.Pool.QueryRow(e.ctx, `INSERT INTO crr_chunks (conversation_id, workspace_id, room_id, first_phrase_id, last_phrase_id, started_at, last_started_at, ended_at, remarks, chars, text_hash, tsv)
 		SELECT $1, $2, $3, f.id, l.id, f.started_at, l.started_at, l.started_at, 3, 10, '\x00', to_tsvector('russian', $6)
-		FROM crr_phrases f, crr_phrases l WHERE f.id = $4 AND l.id = $5 RETURNING id`, conv, e.ws, e.room, p[1], p[3], secret).Scan(&id); err != nil {
+		FROM crr_phrases f, crr_phrases l WHERE f.id = $4 AND l.id = $5 RETURNING id`, conv, e.ws, e.room, p[1], p[3], hiddenWord).Scan(&id); err != nil {
 		t.Fatal(err)
 	}
 	texts, _, err := e.s.chunkTexts(e.ctx, []uuid.UUID{id})
-	if err != nil || strings.Contains(texts[id], secret) || !strings.Contains(texts[id], "дизайн") {
+	if err != nil || strings.Contains(texts[id], hiddenWord) || !strings.Contains(texts[id], "дизайн") {
 		t.Fatalf("text to embed: %q %v", texts[id], err)
 	}
 	// And such a chunk (a wrong cut, an older pod's) is found by nobody, the bit's holder included.
 	for name, v := range map[string]Viewer{"full": {User: e.alice, Full: []uuid.UUID{e.room}}, "heard": {User: e.alice, Heard: []uuid.UUID{e.room}}} {
-		if got := e.found(v, conv, secret); len(got) != 0 {
+		if got := e.found(v, conv, hiddenWord); len(got) != 0 {
 			t.Fatalf("%s: finds a chunk over a hidden remark: %v", name, got)
 		}
 	}
