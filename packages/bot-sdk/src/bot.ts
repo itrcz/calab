@@ -250,7 +250,27 @@ export interface RequestContactButtonSpec {
   disabled?: boolean;
 }
 
-export type ButtonSpec = CallbackButtonSpec | RequestContactButtonSpec;
+/**
+ * «Insert text» (ADR-0201): pressing it puts `insert` into the composer of the room the message is
+ * in; the person edits and sends it. Nothing is posted by the press. The bot gets `callback` with
+ * this `id`, e.g. to retire the buttons. Apps older than the feature refuse the press.
+ */
+export interface InsertTextButtonSpec {
+  kind: 'insertText';
+  /** Unique within the keyboard: 1..64 ASCII letters, digits, `_`, `-`. */
+  id: string;
+  text: string;
+  /**
+   * The text for the composer: 1..4000 characters, line breaks kept; at most 16000 over all buttons
+   * of the keyboard. Public like the rest of the keyboard; never include secrets.
+   */
+  insert: string;
+  /** Public metadata (≤ 512 bytes), echoed in `callback.data`. */
+  data?: string;
+  disabled?: boolean;
+}
+
+export type ButtonSpec = CallbackButtonSpec | RequestContactButtonSpec | InsertTextButtonSpec;
 
 const CONTACT_FIELDS: Record<ContactFieldName, ContactField> = { phone: ContactField.PHONE, email: ContactField.EMAIL };
 
@@ -261,7 +281,7 @@ export function keyboardFromButtons(rows: ButtonSpec[][]): MessageInitShape<type
       buttons: row.map((b) =>
         b.kind === 'requestContact'
           ? { id: b.id ?? 'contact', label: b.text, data: b.data ?? '', disabled: b.disabled ?? false, kind: InlineButtonKind.REQUEST_CONTACT, fields: b.fields.map((f) => CONTACT_FIELDS[f]), reason: b.reason ?? '' }
-          : { id: b.id, label: b.text, data: b.data ?? '', disabled: b.disabled ?? false },
+          : { id: b.id, label: b.text, data: b.data ?? '', disabled: b.disabled ?? false, ...(b.kind === 'insertText' ? { kind: InlineButtonKind.INSERT_TEXT, text: b.insert } : {}) },
       ),
     })),
   };

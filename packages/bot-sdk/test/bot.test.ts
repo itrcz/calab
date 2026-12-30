@@ -452,6 +452,17 @@ describe('inline callbacks', () => {
   });
 });
 
+describe('insert text buttons (ADR-0201)', () => {
+  it('sends the text with its line breaks, apart from the callback data', async () => {
+    const bot = newBot();
+    srv.route(`POST /api/rooms/${TEXT_ROOM}/messages`, { json: messageJson('m', 'draft') });
+    await bot.send(TEXT_ROOM, { text: 'draft', buttons: [[{ id: 'send', text: 'Send', data: 'v1' }, { kind: 'insertText', id: 'fix', text: 'Edit', insert: 'Hello,\n\nBye', data: 'v1' }]] });
+    expect(srv.requests.at(-1)?.json).toMatchObject({
+      inlineKeyboard: { rows: [{ buttons: [{ id: 'send', label: 'Send', data: 'v1' }, { id: 'fix', label: 'Edit', data: 'v1', kind: 'INLINE_BUTTON_KIND_INSERT_TEXT', text: 'Hello,\n\nBye' }] }] },
+    });
+  });
+});
+
 describe('contact requests (ADR-0100)', () => {
   it('sends requestContact buttons through the buttons shorthand', async () => {
     srv.route(`POST /api/rooms/${TEXT_ROOM}/messages`, { json: messageJson('m', 'contact') });
