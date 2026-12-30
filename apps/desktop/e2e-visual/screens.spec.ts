@@ -1,4 +1,4 @@
-import { seedInlineButtons } from '../e2e-support/inline-buttons';
+import { LETTER, LONG_LETTER, reviseKeyboard, seedInlineButtons, seedInsertText } from '../e2e-support/inline-buttons';
 import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -6956,6 +6956,16 @@ test('boards-task-comments-rich', async ({ open, win, mock, shot }) => {
   expect(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   // axe off: light theme flags aria-labels of the panel's avatars / mention button (label-content-name-mismatch), none of this change; dark ran with it on.
   await checkpoint(shot, 'boards-task-comments-rich', { axe: false });
+  // ADR-0201: a bot's «insert text» button fills the comment field.
+  const room = mock.boards.taskByKey('CAL-3')?.task.roomId ?? '';
+  mock.seedBots();
+  const letter = seedInsertText(mock, room);
+  const row = panel.locator(`[data-message-id="${letter.id}"]`);
+  await row.getByRole('button', { name: 'Поправить', exact: true }).click();
+  await expect(panel.getByTestId('task-composer').locator('textarea')).toHaveValue(LETTER);
+  await row.getByTestId('inline-keyboard').scrollIntoViewIfNeeded();
+  await settle(win);
+  await checkpoint(shot, 'boards-task-comments-insert-text', { axe: false }); // axe: as above
 });
 
 // CBF-305: the «PR / MR» block folds to three rows with «Ещё N» when a task has more.
@@ -8946,5 +8956,25 @@ test('chat-inline-buttons', async ({ open, win, mock, shot }) => {
   await win.locator('[data-virtuoso-scroller]').first().evaluate((el) => el.scrollTo({ top: el.scrollHeight }));
   await settle(win);
   await checkpoint(shot, 'chat-inline-buttons');
+  // ADR-0201: «insert text» — the button, the field after the press, a long text in the editor.
+  const letter = seedInsertText(mock, IDS.rooms.general);
+  const row = win.locator(`[data-message-id="${letter.id}"]`);
+  const fix = row.getByRole('button', { name: 'Поправить', exact: true });
+  await expect(fix).toBeVisible();
+  await win.locator('[data-virtuoso-scroller]').first().evaluate((el) => el.scrollTo({ top: el.scrollHeight }));
+  await settle(win);
+  await checkpoint(shot, 'chat-insert-text-button');
+  const field = win.getByRole('textbox', { name: /общий/ });
+  await fix.click();
+  await expect(field).toHaveValue(LETTER);
+  await expect(field).toBeFocused();
+  await expect(row.getByRole('status')).toHaveText('Текст в поле ввода');
+  await settle(win);
+  await checkpoint(shot, 'chat-insert-text-composer');
+  reviseKeyboard(mock, letter);
+  await row.getByRole('button', { name: 'Поправить полную версию' }).click();
+  await expect(win.getByTestId('editor-field')).toHaveValue(`${LETTER}\n\n${LONG_LETTER}`);
+  await settle(win);
+  await checkpoint(shot, 'chat-insert-text-editor');
 });
 

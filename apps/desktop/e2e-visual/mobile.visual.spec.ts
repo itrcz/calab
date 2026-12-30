@@ -1,4 +1,4 @@
-import { seedInlineButtons } from '../e2e-support/inline-buttons';
+import { LETTER, LONG_LETTER, reviseKeyboard, seedInlineButtons, seedInsertText } from '../e2e-support/inline-buttons';
 import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
@@ -2438,6 +2438,14 @@ test('m-boards-task-comments-rich', async ({ page }) => {
   expect(await wide.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
   // axe off: label-content-name-mismatch on the task-list rows behind the panel, not this change (the desktop twin skips it too).
   await checkpoint(page, 'm-boards-task-comments-rich', { axe: false });
+  // ADR-0201: a bot's «insert text» button fills the comment field.
+  mock.seedBots();
+  const letter = seedInsertText(mock, mock.boards.taskByKey('CAL-3')?.task.roomId ?? '');
+  const row = panel.locator(`[data-message-id="${letter.id}"]`);
+  await row.getByRole('button', { name: 'Поправить', exact: true }).tap();
+  await expect(panel.getByTestId('task-composer').locator('textarea')).toHaveValue(LETTER);
+  await row.getByTestId('inline-keyboard').scrollIntoViewIfNeeded();
+  await checkpoint(page, 'm-boards-task-comments-insert-text', { axe: false }); // axe: as above
 });
 
 // The kanban on a phone: columns a screen wide, swiped horizontally with snap (ADR-0042 §5).
@@ -4013,6 +4021,21 @@ test('m-chat-inline-buttons', async ({ page }) => {
   await feedToBottom(page);
   await expect(page.getByTestId('inline-keyboard')).toBeVisible();
   await checkpoint(page, 'm-chat-inline-buttons', { main: true });
+  // ADR-0201: «insert text» — the button, the field after the press, a long text in the editor.
+  const letter = seedInsertText(mock, IDS.rooms.general);
+  const row = page.locator(`[data-message-id="${letter.id}"]`);
+  const fix = row.getByRole('button', { name: 'Поправить', exact: true });
+  await expect(fix).toBeVisible();
+  await feedToBottom(page);
+  await checkpoint(page, 'm-chat-insert-text-button');
+  await fix.tap();
+  await expect(page.getByRole('textbox', { name: /общий/ })).toHaveValue(LETTER);
+  await expect(row.getByRole('status')).toHaveText('Текст в поле ввода');
+  await checkpoint(page, 'm-chat-insert-text-composer');
+  reviseKeyboard(mock, letter);
+  await row.getByRole('button', { name: 'Поправить полную версию' }).tap();
+  await expect(page.getByTestId('editor-field')).toHaveValue(`${LETTER}\n\n${LONG_LETTER}`);
+  await checkpoint(page, 'm-chat-insert-text-editor');
 });
 
 // ADR-0143: an office file on the phone — a full-screen view with a back arrow, view only, no tab

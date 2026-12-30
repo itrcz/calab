@@ -7,6 +7,8 @@ export const ruChat = {
   'chat.inlineActions': 'Действия бота',
   'chat.inlinePending': 'Отправляется боту…',
   'chat.inlineSent': 'Отправлено боту',
+  'chat.inlineInserted': 'Текст в поле ввода',
+  'chat.insertedAfterEdit': 'Текст добавлен в черновик — он появится в поле после правки сообщения.',
   'chat.inlineFailed': 'Не удалось отправить. Попробуйте снова.',
   'chat.inlineStale': 'Кнопки изменились. Обновите сообщение.',
   'chat.inlineForbidden': 'Действие недоступно.',

@@ -380,6 +380,8 @@ import {
   CreateCategoryResponseSchema,
   CreateInviteRequestSchema,
   CreateInviteResponseSchema,
+  CreateMessageInteractionRequestSchema,
+  CreateMessageInteractionResponseSchema,
   CreateMessageRequestSchema,
   CreateStickerPackRequestSchema,
   ListStickerPacksResponseSchema,
@@ -5660,6 +5662,20 @@ class MockImpl {
       if (msg.threadRootId) this.toThread(room, msg.threadRootId, { event: { case: 'threadMessageUpdate', value: { workspaceId: room.workspaceId, message: msg } } });
       if (!msg.threadRootId || msg.threadBroadcast) this.toWorkspace(room.workspaceId, { event: { case: 'messageUpdate', value: { workspaceId: room.workspaceId, message: msg } } }, room.id);
       sendMsg(c.res, 200, UpdateMessageResponseSchema, { message: this.msgOut(msg, me) });
+    });
+
+    // A press of a bot's inline button (ADR-0047, ADR-0201): checked and accepted; no bot answers here.
+    this.route('POST', '/api/messages/:id/interactions', (c) => {
+      const me = this.uid(c);
+      const { room, list, index } = this.findMessage(c.params[0] ?? '');
+      if (!this.canView(room, me)) throw notFound('message not found');
+      const msg = list[index];
+      const b = parseBody(c, CreateMessageInteractionRequestSchema);
+      const allowed = msg?.inlineKeyboard?.allowedUserIds ?? [];
+      if (allowed.length && !allowed.includes(me)) throw forbidden('this keyboard belongs to another user');
+      const button = msg?.inlineKeyboard?.rows.flatMap((r) => r.buttons).find((x) => x.id === b.buttonId);
+      if (!button || button.disabled || button.kind !== b.kind || msg?.keyboardRevision !== b.keyboardRevision) throw conflict('button is unavailable');
+      sendMsg(c.res, 200, CreateMessageInteractionResponseSchema, { interactionId: nextId(s(), 'interaction') });
     });
 
     // Hide / show the link previews of a message (author or MANAGE_MESSAGES); not an edit.
