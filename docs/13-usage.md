@@ -17,8 +17,8 @@
 Агрегаты прошлых срезов сохранены: этот источник не измеряет текущую работу Codex
 и два независимых ревью календарных подписок. Их токены и стоимость неизвестны.
 
-Обновлено: 2026-12-28 18:44 UTC · коммитов: 4775 · период: 2026-09-25 18:07 → 2026-12-28 18:44 UTC (2256.6 ч)
-Машины (срезы): Awesomes-MacBook-Air.local — 8919 отв., MacBook-Air-Maxim-2.local — 1241 отв., MacBook-Pro-Maksim.local — 746 отв., MacBook-Pro-contrib — 8516 отв., Macbooks-Virtual-Machine.local — 7812 отв., Macbooks-Virtual-Machine.local-clade-team — 11809 отв., Macbooks-Virtual-Machine.local-clade-team-1013 — 3737 отв., Macbooks-Virtual-Machine.local-clade-team-1014 — 2251 отв., Macbooks-Virtual-Machine.local-post360 — 580 отв., Macbooks-Virtual-Machine.local-since-1204 — 1690 отв., codex-ios-release — 620 отв., mac — 675 отв., mac-orca-3110 — 13076 отв., previous — 69643 отв.
+Обновлено: 2026-12-30 09:57 UTC · коммитов: 4827 · период: 2026-09-25 18:07 → 2026-12-30 09:57 UTC (2295.8 ч)
+Машины (срезы): Awesomes-MacBook-Air.local — 8919 отв., MacBook-Air-Maxim-2.local — 1241 отв., MacBook-Pro-Maksim.local — 746 отв., MacBook-Pro-contrib — 8516 отв., Macbooks-Virtual-Machine.local — 7812 отв., Macbooks-Virtual-Machine.local-clade-team — 11809 отв., Macbooks-Virtual-Machine.local-clade-team-1013 — 3737 отв., Macbooks-Virtual-Machine.local-clade-team-1014 — 2251 отв., Macbooks-Virtual-Machine.local-post360 — 580 отв., Macbooks-Virtual-Machine.local-since-1204 — 1690 отв., Macbooks-Virtual-Machine.local-since-1228 — 438 отв., codex-ios-release — 620 отв., mac — 675 отв., mac-orca-3110 — 13076 отв., previous — 69643 отв.
 
 Токены в миллионах. `cache_r` — чтение кэша (основная статья при долгоживущих агентах), `out` — вывод.
 
@@ -26,7 +26,7 @@
 
 | Ответов | in | cache_r | cache_w | out |
 |---|---|---|---|---|
-| 131315 | 41.71 | 32034 | 443.8 | 62.53 |
+| 131753 | 41.71 | 32096 | 446.7 | 62.99 |
 
 ## По моделям
 
@@ -37,11 +37,11 @@
 | glm-5.3 | 7332 | 40.21 | 2490 | 0.0 | 2.51 |
 | claude-sonnet-5-5 | 9074 | 0.02 | 1150 | 35.8 | 2.29 |
 | claude-sonnet-5 | 6292 | 0.01 | 1213 | 21.3 | 1.69 |
-| claude-fable-5-2 | 2027 | 0.01 | 325 | 7.8 | 1.38 |
+| claude-fable-5-2 | 2246 | 0.01 | 359 | 8.6 | 1.56 |
 | glm-5.3-flash | 1423 | 1.06 | 205 | 0.0 | 0.37 |
-| claude-opus-5-6 | 124 | 0.00 | 17 | 2.3 | 0.14 |
-| claude-sonnet-5-6 | 128 | 0.00 | 14 | 1.4 | 0.10 |
-| claude-haiku-5-5 | 105 | 0.00 | 8 | 0.3 | 0.05 |
+| claude-opus-5-6 | 218 | 0.00 | 32 | 3.6 | 0.31 |
+| claude-sonnet-5-6 | 204 | 0.00 | 22 | 1.9 | 0.17 |
+| claude-haiku-5-5 | 154 | 0.00 | 13 | 0.6 | 0.09 |
 | <synthetic> | 46 | 0.00 | 0 | 0.0 | 0.00 |
 
 ## По дням (UTC)
@@ -114,6 +114,8 @@
 | 2026-12-22 | 181 | 0.00 | 40 | 0.5 | 0.11 |
 | 2026-12-23 | 70 | 0.00 | 8 | 0.6 | 0.04 |
 | 2026-12-27 | 167 | 0.00 | 19 | 1.5 | 0.18 |
-| 2026-12-28 | 254 | 0.00 | 29 | 2.6 | 0.16 |
+| 2026-12-28 | 255 | 0.00 | 29 | 2.6 | 0.16 |
+| 2026-12-29 | 35 | 0.00 | 7 | 0.2 | 0.03 |
+| 2026-12-30 | 402 | 0.00 | 54 | 2.6 | 0.43 |
 
 Скрипт: `python3 tools/usage-stats.py [--project DIR] [--machine NAME]` (локальные транскрипты Claude Code; срезы машин — в `docs/13-usage.data.json`, перезаписывается только срез запускающей машины).
