@@ -1086,6 +1086,42 @@ func (q *Queries) CrrLiveLeases(ctx context.Context) ([]CrrLiveLeasesRow, error)
 	return items, nil
 }
 
+const crrLockConversation = `-- name: CrrLockConversation :one
+SELECT id, workspace_id, room_id, started_at, ended_at, last_speech_at, speech_ms, participant_ids, has_external, status, summary, summary_model, transcript_text, audio_deleted_at, deleted_at, deleted_by, created_at, attempts, next_at, chunked_at, kind, session_id FROM crr_conversations WHERE id = $1 AND deleted_at IS NULL FOR NO KEY UPDATE
+`
+
+// Serializes what rebuilds a conversation's text from its phrases: the assembly, the chunk pass
+// (its FOR UPDATE SKIP LOCKED) and hiding a remark. A phrase's insert (KEY SHARE) does not wait.
+func (q *Queries) CrrLockConversation(ctx context.Context, id uuid.UUID) (CrrConversation, error) {
+	row := q.db.QueryRow(ctx, crrLockConversation, id)
+	var i CrrConversation
+	err := row.Scan(
+		&i.ID,
+		&i.WorkspaceID,
+		&i.RoomID,
+		&i.StartedAt,
+		&i.EndedAt,
+		&i.LastSpeechAt,
+		&i.SpeechMs,
+		&i.ParticipantIds,
+		&i.HasExternal,
+		&i.Status,
+		&i.Summary,
+		&i.SummaryModel,
+		&i.TranscriptText,
+		&i.AudioDeletedAt,
+		&i.DeletedAt,
+		&i.DeletedBy,
+		&i.CreatedAt,
+		&i.Attempts,
+		&i.NextAt,
+		&i.ChunkedAt,
+		&i.Kind,
+		&i.SessionID,
+	)
+	return i, err
+}
+
 const crrLockQuota = `-- name: CrrLockQuota :exec
 SELECT 1 FROM workspaces WHERE id = $1 FOR NO KEY UPDATE
 `
@@ -1530,9 +1566,9 @@ func (q *Queries) CrrStartTranscribing(ctx context.Context) error {
 	return err
 }
 
-const crrSummaryDone = `-- name: CrrSummaryDone :exec
+const crrSummaryDone = `-- name: CrrSummaryDone :execrows
 UPDATE crr_conversations SET status = $1, summary = $2, summary_model = $3, next_at = NULL
-WHERE id = $4 AND status = 'summarizing'
+WHERE id = $4 AND status = 'summarizing' AND next_at = $5
 `
 
 type CrrSummaryDoneParams struct {
@@ -1540,29 +1576,39 @@ type CrrSummaryDoneParams struct {
 	Summary      *string
 	SummaryModel *string
 	ID           uuid.UUID
+	Lease        *time.Time
 }
 
-func (q *Queries) CrrSummaryDone(ctx context.Context, arg CrrSummaryDoneParams) error {
-	_, err := q.db.Exec(ctx, crrSummaryDone,
+// The outcome of a claimed job. lease: the next_at of the claim — a job claimed again, or a
+// transcript changed since (a late phrase, a remark hidden or brought back), has another one, and
+// the outcome is of an older text.
+func (q *Queries) CrrSummaryDone(ctx context.Context, arg CrrSummaryDoneParams) (int64, error) {
+	result, err := q.db.Exec(ctx, crrSummaryDone,
 		arg.Status,
 		arg.Summary,
 		arg.SummaryModel,
 		arg.ID,
+		arg.Lease,
 	)
-	return err
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const crrSummaryRetry = `-- name: CrrSummaryRetry :exec
-UPDATE crr_conversations SET next_at = $1 WHERE id = $2 AND status = 'summarizing'
+UPDATE crr_conversations SET next_at = $1
+WHERE id = $2 AND status = 'summarizing' AND next_at = $3
 `
 
 type CrrSummaryRetryParams struct {
 	NextAt *time.Time
 	ID     uuid.UUID
+	Lease  *time.Time
 }
 
 func (q *Queries) CrrSummaryRetry(ctx context.Context, arg CrrSummaryRetryParams) error {
-	_, err := q.db.Exec(ctx, crrSummaryRetry, arg.NextAt, arg.ID)
+	_, err := q.db.Exec(ctx, crrSummaryRetry, arg.NextAt, arg.ID, arg.Lease)
 	return err
 }
 

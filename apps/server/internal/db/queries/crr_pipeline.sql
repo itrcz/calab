@@ -183,6 +183,11 @@ WHERE c.status = 'transcribing'
 ORDER BY c.last_speech_at
 LIMIT sqlc.arg('lim');
 
+-- name: CrrLockConversation :one
+-- Serializes what rebuilds a conversation's text from its phrases: the assembly, the chunk pass
+-- (its FOR UPDATE SKIP LOCKED) and hiding a remark. A phrase's insert (KEY SHARE) does not wait.
+SELECT * FROM crr_conversations WHERE id = $1 AND deleted_at IS NULL FOR NO KEY UPDATE;
+
 -- name: CrrConversationPhrases :many
 SELECT * FROM crr_phrases WHERE conversation_id = $1 ORDER BY started_at, id;
 
@@ -220,12 +225,16 @@ WHERE c.id IN (
 )
 RETURNING c.*;
 
--- name: CrrSummaryDone :exec
+-- name: CrrSummaryDone :execrows
+-- The outcome of a claimed job. lease: the next_at of the claim — a job claimed again, or a
+-- transcript changed since (a late phrase, a remark hidden or brought back), has another one, and
+-- the outcome is of an older text.
 UPDATE crr_conversations SET status = sqlc.arg('status'), summary = sqlc.narg('summary'), summary_model = sqlc.narg('summary_model'), next_at = NULL
-WHERE id = sqlc.arg('id') AND status = 'summarizing';
+WHERE id = sqlc.arg('id') AND status = 'summarizing' AND next_at = sqlc.arg('lease');
 
 -- name: CrrSummaryRetry :exec
-UPDATE crr_conversations SET next_at = sqlc.arg('next_at') WHERE id = sqlc.arg('id') AND status = 'summarizing';
+UPDATE crr_conversations SET next_at = sqlc.arg('next_at')
+WHERE id = sqlc.arg('id') AND status = 'summarizing' AND next_at = sqlc.arg('lease');
 
 -- name: CrrAuthorNames :many
 -- Labels of the people of a transcript: the nickname in the workspace, else the display name.

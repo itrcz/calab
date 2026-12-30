@@ -53,7 +53,8 @@ func (s *Service) ragWorkspaces() []uuid.UUID {
 type cutPhrase struct {
 	id         uuid.UUID
 	start, end time.Time
-	text       string // trimmed; "" = no text (not recognized, failed, skipped, empty)
+	text       string // trimmed; "" = no text (not recognized, failed, skipped, empty, hidden)
+	hidden     bool   // ADR-0200 §7: in no chunk
 }
 
 // presenceSpan is one interval of a person in the voice of a conversation's room.
@@ -111,7 +112,9 @@ func chunkText(texts []string) (string, []byte) {
 // cut cuts the phrases of a conversation (in (started_at, id) order) into chunks. A boundary: a
 // different set of listeners (every phrase counts, with text or not — no chunk spans a change),
 // a pause of chunkPause, the size. Only a size boundary overlaps: the next chunk starts with the
-// last remark of the previous one (the same listeners on both sides by construction).
+// last remark of the previous one (the same listeners on both sides by construction). A hidden
+// remark (ADR-0200 §7) is in no chunk, not even inside the range of one: it ends the chunk before
+// it, the next one starts after it.
 func cut(phrases []cutPhrase, presence []presenceSpan) []cutChunk {
 	var out []cutChunk
 	type run struct {
@@ -145,6 +148,14 @@ func cut(phrases []cutPhrase, presence []presenceSpan) []cutChunk {
 		out = append(out, c)
 	}
 	for i, p := range phrases {
+		if p.hidden {
+			flush(i)
+			cur = nil
+			if p.end.After(prevEnd) {
+				prevEnd = p.end
+			}
+			continue
+		}
 		k := listeners(p, presence)
 		n := utf8.RuneCountInString(p.text)
 		boundary, overlap := false, false
@@ -225,15 +236,15 @@ func (s *Service) chunk(ctx context.Context, id uuid.UUID) error {
 		if err != nil {
 			return err
 		}
-		rows, err := tx.Query(ctx, "SELECT id, started_at, duration_ms, CASE WHEN asr_status = 'done' THEN coalesce(text, '') ELSE '' END"+
-			" FROM crr_phrases WHERE conversation_id = $1 ORDER BY started_at, id", id)
+		rows, err := tx.Query(ctx, "SELECT p.id, p.started_at, p.duration_ms, CASE WHEN p.asr_status = 'done' THEN coalesce("+ShownText("p")+", '') ELSE '' END, NOT "+Shown("p")+
+			" FROM crr_phrases p WHERE p.conversation_id = $1 ORDER BY p.started_at, p.id", id)
 		if err != nil {
 			return err
 		}
 		phrases, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (cutPhrase, error) {
 			var p cutPhrase
 			var ms int32
-			err := r.Scan(&p.id, &p.start, &ms, &p.text)
+			err := r.Scan(&p.id, &p.start, &ms, &p.text, &p.hidden)
 			p.end = p.start.Add(time.Duration(ms) * time.Millisecond)
 			p.text = strings.TrimSpace(p.text)
 			return p, err

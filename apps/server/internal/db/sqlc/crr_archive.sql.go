@@ -7,6 +7,7 @@ package sqlc
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -117,6 +118,26 @@ func (q *Queries) CrrConversationsByIDs(ctx context.Context, ids []uuid.UUID) ([
 	return items, nil
 }
 
+const crrDeleteChunksOver = `-- name: CrrDeleteChunksOver :exec
+DELETE FROM crr_chunks k
+WHERE k.conversation_id = $1
+  AND (k.started_at, k.first_phrase_id) <= ($2::timestamptz, $3::uuid)
+  AND (k.last_started_at, k.last_phrase_id) >= ($2::timestamptz, $3::uuid)
+`
+
+type CrrDeleteChunksOverParams struct {
+	ConversationID uuid.UUID
+	StartedAt      time.Time
+	ID             uuid.UUID
+}
+
+// The chunks with the remark in their range (conversations.ChunkRemarks): their full-text vectors
+// have its words. Their points go through the outbox (the trigger of crr_chunks).
+func (q *Queries) CrrDeleteChunksOver(ctx context.Context, arg CrrDeleteChunksOverParams) error {
+	_, err := q.db.Exec(ctx, crrDeleteChunksOver, arg.ConversationID, arg.StartedAt, arg.ID)
+	return err
+}
+
 const crrDeletedConversations = `-- name: CrrDeletedConversations :many
 SELECT id FROM crr_conversations WHERE deleted_at IS NOT NULL ORDER BY id LIMIT $1
 `
@@ -175,6 +196,27 @@ func (q *Queries) CrrGetConversation(ctx context.Context, id uuid.UUID) (CrrConv
 		&i.SessionID,
 	)
 	return i, err
+}
+
+const crrHideRemark = `-- name: CrrHideRemark :execrows
+
+UPDATE crr_phrases SET hidden_at = now(), hidden_by = $1::uuid
+WHERE id = $2 AND started_at = $3 AND hidden_at IS NULL
+`
+
+type CrrHideRemarkParams struct {
+	Actor     uuid.UUID
+	ID        uuid.UUID
+	StartedAt time.Time
+}
+
+// ---- Hidden remarks (ADR-0200 §7, internal/conversations/hidden.go) ----
+func (q *Queries) CrrHideRemark(ctx context.Context, arg CrrHideRemarkParams) (int64, error) {
+	result, err := q.db.Exec(ctx, crrHideRemark, arg.Actor, arg.ID, arg.StartedAt)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const crrLockWorkspaceConversations = `-- name: CrrLockWorkspaceConversations :exec
@@ -245,6 +287,60 @@ func (q *Queries) CrrMarkRoomConversationsDeleted(ctx context.Context, arg CrrMa
 		return nil, err
 	}
 	return items, nil
+}
+
+const crrRemarksChanged = `-- name: CrrRemarksChanged :exec
+UPDATE crr_conversations SET
+    transcript_text = CASE WHEN transcript_text IS NULL THEN NULL ELSE $1::text END,
+    chunked_at = NULL, summary = NULL, summary_model = NULL,
+    status = CASE WHEN status NOT IN ('summarizing', 'done', 'failed') THEN status
+        WHEN $2::boolean THEN 'summarizing' ELSE 'done' END,
+    attempts = CASE WHEN status IN ('summarizing', 'done', 'failed') THEN 0 ELSE attempts END,
+    next_at = CASE WHEN status NOT IN ('summarizing', 'done', 'failed') THEN next_at
+        WHEN NOT $2::boolean THEN NULL
+        WHEN status = 'summarizing' AND attempts = 0 AND next_at > now() THEN next_at
+        ELSE now() + make_interval(secs => $3::float8) END
+WHERE id = $4 AND deleted_at IS NULL
+`
+
+type CrrRemarksChangedParams struct {
+	TranscriptText string
+	Summarize      bool
+	DelaySeconds   float64
+	ID             uuid.UUID
+}
+
+// A remark was hidden or brought back: everything made of the conversation's text is made again.
+// The transcript (only if there was one: a conversation still in the pipeline gets it there), the
+// chunks (chunked_at) and the summary, which may retell the remark: gone now whatever the status,
+// and for a finished conversation queued (summarize) delay_seconds later — or, when a change has
+// queued it already (attempts = 0: not claimed), when it was going to be: one summary for all.
+func (q *Queries) CrrRemarksChanged(ctx context.Context, arg CrrRemarksChangedParams) error {
+	_, err := q.db.Exec(ctx, crrRemarksChanged,
+		arg.TranscriptText,
+		arg.Summarize,
+		arg.DelaySeconds,
+		arg.ID,
+	)
+	return err
+}
+
+const crrUnhideRemark = `-- name: CrrUnhideRemark :execrows
+UPDATE crr_phrases SET hidden_at = NULL, hidden_by = NULL
+WHERE id = $1 AND started_at = $2 AND hidden_at IS NOT NULL
+`
+
+type CrrUnhideRemarkParams struct {
+	ID        uuid.UUID
+	StartedAt time.Time
+}
+
+func (q *Queries) CrrUnhideRemark(ctx context.Context, arg CrrUnhideRemarkParams) (int64, error) {
+	result, err := q.db.Exec(ctx, crrUnhideRemark, arg.ID, arg.StartedAt)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const crrWorkspaceAudioKeys = `-- name: CrrWorkspaceAudioKeys :many

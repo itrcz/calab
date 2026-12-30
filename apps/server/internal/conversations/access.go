@@ -123,17 +123,30 @@ func (b *Bound) Remark(p string) string {
 	return "(" + p + ".room_id = ANY(" + b.F() + ") OR (" + p + ".room_id = ANY(" + b.H() + ") AND " + b.heard(p) + "))"
 }
 
+// Shown is the condition that the text of remark p (crr_phrases) may be read at all (ADR-0200 §7):
+// the remark is not hidden. It says nothing of the reader — it goes next to Remark or Chunk, next
+// to Spoken — and holds for everyone, the workspace owner included: a hidden text leaves the
+// server by GET …/remarks/{rid}/hidden alone (hidden.go). Every statement that reads, matches or
+// sends the text or the audio of remarks takes it from here (ShownText for the column itself).
+func Shown(p string) string { return p + ".hidden_at IS NULL" }
+
+// ShownText is the text of remark p as the archive gives it: NULL while the remark is hidden.
+func ShownText(p string) string { return "CASE WHEN " + Shown(p) + " THEN " + p + ".text END" }
+
 // Chunk is the condition that the reader may find chunk k (crr_chunks; ADR-0186 §4): VIEW_CONVERSATIONS
 // in its room, or they heard every remark of it in a room they see — not one remark of the range
 // was spoken while they were out (the chunk is cut so that it is all or nothing, but the rule
 // checks the remarks themselves: a wrong cut or a late phrase makes the chunk unfindable, never
 // leaks it). Times (MANAGE_RECORDINGS without the bit) finds no chunks. The first EXISTS is
 // implied by the NOT EXISTS (save an empty range) and makes a stranger's chunk one probe of the
-// presence key. Goes in the same WHERE as the match: nothing is ranked before it.
+// presence key. Goes in the same WHERE as the match: nothing is ranked before it. A chunk with a
+// hidden remark in its range is nobody's, on the same grounds: hiding deletes such chunks and the
+// cut makes none (hidden.go, cut), the rule does not rely on it.
 func (b *Bound) Chunk(k string) string {
-	return "(" + k + ".room_id = ANY(" + b.F() + ") OR (" + k + ".room_id = ANY(" + b.H() + ")" +
+	return "((" + k + ".room_id = ANY(" + b.F() + ") AND NOT EXISTS (SELECT 1 FROM crr_phrases kh WHERE " + ChunkRemarks(k, "kh") + " AND NOT " + Shown("kh") + "))" +
+		" OR (" + k + ".room_id = ANY(" + b.H() + ")" +
 		" AND EXISTS (SELECT 1 FROM crr_presence kp WHERE kp.conversation_id = " + k + ".conversation_id AND kp.user_id = " + b.U() + ")" +
-		" AND NOT EXISTS (SELECT 1 FROM crr_phrases kr WHERE " + ChunkRemarks(k, "kr") + " AND NOT " + b.heard("kr") + ")))"
+		" AND NOT EXISTS (SELECT 1 FROM crr_phrases kr WHERE " + ChunkRemarks(k, "kr") + " AND NOT (" + Shown("kr") + " AND " + b.heard("kr") + "))))"
 }
 
 // ChunkPeople is the people filter of chunk k (ADR-0186 §4), the rule of PeopleSQL at the level of
