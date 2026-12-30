@@ -22,6 +22,15 @@ enum RoomRecordingState {
   // repeated about once a minute while the call goes on: the clients say «Автозапись не
   // удалась» where the recording state is, until a recording starts or the events stop coming.
   ROOM_RECORDING_STATE_AUTO_FAILED = 4;
+  // A recording session was created and the recorder has not subscribed to the room yet
+  // (ADR-0200 §6): «Запись начинается…», no REC mark and no timer. ACTIVE follows within seconds
+  // (since is set then), or START_FAILED. In WorkspaceSnapshot.recordings too. Clients that do
+  // not know the state show no indicator, which is right: nothing is recorded yet.
+  ROOM_RECORDING_STATE_STARTING = 5;
+  // The recorder did not come within a minute: the session is over, nothing was recorded —
+  // «Запись не началась» (ADR-0200 §6; replaces NO_SLOT, there are no slots on this path). Event
+  // only, sent once.
+  ROOM_RECORDING_STATE_START_FAILED = 6;
 }
 
 // The recording of a voice room. In WorkspaceSnapshot.recordings (active ones, READY /
@@ -30,6 +39,7 @@ enum RoomRecordingState {
 message RoomRecording {
   string workspace_id = 1;
   string room_id = 2;
+  // The recording's id; on the path of ADR-0200 — the id of the recording session (crr_sessions).
   string recording_id = 3;
   RoomRecordingState state = 4;
   string by_user_id = 5; // who started it (empty if that account is gone)
@@ -45,6 +55,11 @@ message RoomRecording {
   // Started by the meeting autorecord, not by a person (ADR-0181 §2): by_user_id is empty then
   // — and also when a person's recording lost its starter (an account deleted), which is not auto.
   bool auto = 9;
+  // ADR-0200: the conversation the session is recorded into («Переговоры»), once it has one
+  // (ACTIVE after the first remark, STOPPED). Empty on the older path and when nothing was said.
+  // Whether the recipient may read it is decided by GET /api/conversations/{id} (404 for those
+  // who were not in the call).
+  string conversation_id = 10;
 }
 
 // Life of a recording after it stops (RecordingCard.status).
@@ -102,6 +117,14 @@ message RecordingCard {
   // Started by the meeting autorecord (ADR-0181 §2): the card says «Автозапись». Not the same as
   // an empty started_by (that is also a recording whose starter's account is gone).
   bool auto = 16;
+  // ADR-0200 §4: the recording is a conversation of «Переговоры». The message is then one line
+  // without content — «Запись встречи · 14:05–14:47 · Открыть в Переговорах» («Автозапись · …»
+  // with auto): only recording_id (the session; for a migrated recording — its old id),
+  // started_by, started_at, duration_sec, status DONE, auto and this id are set; no summary, no
+  // transcript, no audio, no web_url. Opening it is GET /api/conversations/{id}: 404 for those
+  // who were not in the call («Запись доступна участникам встречи»). Such a message is not
+  // forwardable (422 NOT_FORWARDABLE). Empty: a card of the older path.
+  string conversation_id = 17;
 }
 
 // One remark of a transcript (GPTunneL's MeetingTranscriptSegment).
@@ -177,6 +200,14 @@ message PairGptunnelResponse {
 // no CONNECT, or the room does not allow recording: Room.allow_recording), 409 NOT_PAIRED,
 // 409 ALREADY_RECORDING, 409 RECORDING_LIMIT (RECORDING_MAX_CONCURRENT on the server; used /
 // limit set), 409 CONFLICT (nobody is in the call), 503 UNAVAILABLE (recorder unavailable).
+//
+// Where meeting recordings are conversations (ADR-0200 §6; WorkspaceSnapshot.crr_meetings) the
+// same call creates a recording session and answers at once with state STARTING; ACTIVE or
+// START_FAILED follows as ROOM_RECORDING. No pairing is needed (never NOT_PAIRED, never
+// RECORDING_LIMIT). Errors there besides the above: 409 CRR_NOT_AVAILABLE (the plan has no
+// PlanLimits.continuous_recording — Business only — or the deployment's recording is off),
+// 409 ALREADY_RECORDING also when the room is recorded continuously (Room.recording_mode
+// CONTINUOUS: there is nothing to start).
 message StartRecordingResponse {
   RoomRecording recording = 1;
 }

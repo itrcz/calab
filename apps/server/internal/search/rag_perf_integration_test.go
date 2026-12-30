@@ -83,9 +83,8 @@ func TestRAGPerf(t *testing.T) {
 						return err
 					}
 					ids, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (uuid.UUID, error) {
-						var id, c, w uuid.UUID
-						var s float64
-						return id, r.Scan(&id, &c, &w, &s)
+						h, err := scanRAGHit(r)
+						return h.chunk, err
 					})
 					hits = len(ids)
 					return err

@@ -62,3 +62,39 @@ SELECT id FROM crr_conversations WHERE workspace_id = $1 FOR UPDATE;
 -- The audio objects of a workspace being deleted: its rows go by cascade, the objects are removed
 -- from the store after the commit (as its files).
 SELECT blob_key::text AS blob_key FROM crr_phrases WHERE workspace_id = $1 AND blob_key IS NOT NULL;
+
+-- ---- Hidden remarks (ADR-0200 §7, internal/conversations/hidden.go) ----
+
+-- name: CrrHideRemark :execrows
+UPDATE crr_phrases SET hidden_at = now(), hidden_by = sqlc.arg('actor')::uuid
+WHERE id = sqlc.arg('id') AND started_at = sqlc.arg('started_at') AND hidden_at IS NULL;
+
+-- name: CrrUnhideRemark :execrows
+UPDATE crr_phrases SET hidden_at = NULL, hidden_by = NULL
+WHERE id = sqlc.arg('id') AND started_at = sqlc.arg('started_at') AND hidden_at IS NOT NULL;
+
+-- name: CrrDeleteChunksOver :exec
+-- The chunks with the remark in their range (conversations.ChunkRemarks): their full-text vectors
+-- have its words. Their points go through the outbox (the trigger of crr_chunks).
+DELETE FROM crr_chunks k
+WHERE k.conversation_id = sqlc.arg('conversation_id')
+  AND (k.started_at, k.first_phrase_id) <= (sqlc.arg('started_at')::timestamptz, sqlc.arg('id')::uuid)
+  AND (k.last_started_at, k.last_phrase_id) >= (sqlc.arg('started_at')::timestamptz, sqlc.arg('id')::uuid);
+
+-- name: CrrRemarksChanged :exec
+-- A remark was hidden or brought back: everything made of the conversation's text is made again.
+-- The transcript (only if there was one: a conversation still in the pipeline gets it there), the
+-- chunks (chunked_at) and the summary, which may retell the remark: gone now whatever the status,
+-- and for a finished conversation queued (summarize) delay_seconds later — or, when a change has
+-- queued it already (attempts = 0: not claimed), when it was going to be: one summary for all.
+UPDATE crr_conversations SET
+    transcript_text = CASE WHEN transcript_text IS NULL THEN NULL ELSE sqlc.arg('transcript_text')::text END,
+    chunked_at = NULL, summary = NULL, summary_model = NULL,
+    status = CASE WHEN status NOT IN ('summarizing', 'done', 'failed') THEN status
+        WHEN sqlc.arg('summarize')::boolean THEN 'summarizing' ELSE 'done' END,
+    attempts = CASE WHEN status IN ('summarizing', 'done', 'failed') THEN 0 ELSE attempts END,
+    next_at = CASE WHEN status NOT IN ('summarizing', 'done', 'failed') THEN next_at
+        WHEN NOT sqlc.arg('summarize')::boolean THEN NULL
+        WHEN status = 'summarizing' AND attempts = 0 AND next_at > now() THEN next_at
+        ELSE now() + make_interval(secs => sqlc.arg('delay_seconds')::float8) END
+WHERE id = sqlc.arg('id') AND deleted_at IS NULL;

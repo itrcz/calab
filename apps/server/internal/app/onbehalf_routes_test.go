@@ -70,6 +70,32 @@ func TestOnBehalfRouteTable(t *testing.T) {
 	}
 }
 
+// TestHiddenRemarkRoutes (ADR-0200 §7, §8): hiding a remark, bringing it back, the owner's view of
+// the hidden text and the file of a migrated recording are people's alone — closed to a bot as
+// itself, on behalf of its owner and on behalf of a member, and resolved
+// to the conversation's workspace by the identity gate.
+func TestHiddenRemarkRoutes(t *testing.T) {
+	for _, p := range []string{
+		"POST /api/conversations/{id}/remarks/{rid}/hide",
+		"DELETE /api/conversations/{id}/remarks/{rid}/hide",
+		"GET /api/conversations/{id}/remarks/{rid}/hidden",
+		"GET /api/conversations/{id}/audio",
+	} {
+		if a, ok := botRoutes[p]; !ok || a != botDeny {
+			t.Errorf("%q: bot access %v (listed %v), want botDeny", p, a, ok)
+		}
+		if onBehalfAllowed(p) {
+			t.Errorf("%q is open on behalf of a person", p)
+		}
+		if scope, ok := identityRoutes[p]; !ok || scope != scopeConversation {
+			t.Errorf("%q: identity scope %v (listed %v), want scopeConversation", p, scope, ok)
+		}
+		if _, ok := planInactiveRoutes[p]; ok {
+			t.Errorf("%q is restricted by an inactive plan: hiding must stay possible, like deletion", p)
+		}
+	}
+}
+
 // TestMemberClosedRoutes (ADR-0111 §3): the member-only closures narrow routes that are open on
 // behalf of the owner (else the line is dead), and the workspace's access control stays closed
 // on behalf of a member who consented.

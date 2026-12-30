@@ -285,6 +285,7 @@ import {
   SearchResponseSchema,
   ListConversationsResponseSchema,
   GetConversationResponseSchema,
+  GetHiddenRemarkResponseSchema,
   AskConversationsRequestSchema,
   AskConversationsResponseSchema,
   type StickerPackResponse,
@@ -1012,6 +1013,12 @@ export const api = {
     get: (id: string, signal?: AbortSignal) => call('GET', `/api/conversations/${id}`, GetConversationResponseSchema, undefined, signal),
     /** MANAGE_RECORDINGS: the whole conversation, or only its audio (`audioOnly`). */
     remove: (id: string, audioOnly: boolean) => callEmpty('DELETE', `/api/conversations/${id}${audioOnly ? '?audio_only=1' : ''}`),
+    /** ADR-0200 §7: hide a remark (its author; MANAGE_RECORDINGS any) / bring it back (the same and the workspace owner). */
+    hideRemark: (id: string, remarkId: string) => callEmpty('POST', `/api/conversations/${id}/remarks/${remarkId}/hide`),
+    unhideRemark: (id: string, remarkId: string) => callEmpty('DELETE', `/api/conversations/${id}/remarks/${remarkId}/hide`),
+    /** The text of a hidden remark, the workspace owner only (404 otherwise); every call is journaled. */
+    hiddenRemark: (id: string, remarkId: string, signal?: AbortSignal) =>
+      call('GET', `/api/conversations/${id}/remarks/${remarkId}/hidden`, GetHiddenRemarkResponseSchema, undefined, signal),
     /** ADR-0186 step 2: an answer with citations over what I may read (result OK / NO_ANSWER / NO_AI / LIMITED / FAILED, with the sources); 429 over my rate. */
     ask: (init: MessageInitShape<typeof AskConversationsRequestSchema>, signal?: AbortSignal) =>
       call('POST', '/api/conversations/ask', AskConversationsResponseSchema, body(AskConversationsRequestSchema, init), signal),

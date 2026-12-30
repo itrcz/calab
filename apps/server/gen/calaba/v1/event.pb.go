@@ -524,6 +524,10 @@ type CalendarEvent struct {
 	// Recording of this occurrence (ADR-0025) started by the organizer in the meeting window;
 	// empty = none. Its card / transcript: GET /api/rooms/{room_id}/recordings/{id}/transcript.
 	RecordingId string `protobuf:"bytes,16,opt,name=recording_id,json=recordingId,proto3" json:"recording_id,omitempty"`
+	// The conversation this occurrence was recorded into (ADR-0200; event_conversations): the
+	// event's link opens it in «Переговоры». Empty = none. Reading it is
+	// GET /api/conversations/{id} — 404 for those who were not in the call.
+	ConversationId string `protobuf:"bytes,31,opt,name=conversation_id,json=conversationId,proto3" json:"conversation_id,omitempty"`
 	// The caller's own answer; UNSPECIFIED when the caller is not an attendee and in gateway
 	// events (clients take it from attendees[]).
 	MyStatus  AttendeeStatus           `protobuf:"varint,17,opt,name=my_status,json=myStatus,proto3,enum=calaba.v1.AttendeeStatus" json:"my_status,omitempty"`
@@ -696,6 +700,13 @@ func (x *CalendarEvent) GetCancelledAt() *timestamppb.Timestamp {
 func (x *CalendarEvent) GetRecordingId() string {
 	if x != nil {
 		return x.RecordingId
+	}
+	return ""
+}
+
+func (x *CalendarEvent) GetConversationId() string {
+	if x != nil {
+		return x.ConversationId
 	}
 	return ""
 }
@@ -4151,7 +4162,7 @@ const file_calaba_v1_event_proto_rawDesc = "" +
 	"\bdeclined\x18\x02 \x01(\rR\bdeclined\x12\x14\n" +
 	"\x05maybe\x18\x03 \x01(\rR\x05maybe\x12\x18\n" +
 	"\apending\x18\x04 \x01(\rR\apending\x12\x1a\n" +
-	"\bcomments\x18\x05 \x01(\rR\bcomments\"\x87\n" +
+	"\bcomments\x18\x05 \x01(\rR\bcomments\"\xb0\n" +
 	"\n" +
 	"\rCalendarEvent\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12!\n" +
@@ -4170,7 +4181,8 @@ const file_calaba_v1_event_proto_rawDesc = "" +
 	"\frepeat_until\x18\r \x01(\v2\x1a.google.protobuf.TimestampR\vrepeatUntil\x12?\n" +
 	"\roccurrence_at\x18\x0e \x01(\v2\x1a.google.protobuf.TimestampR\foccurrenceAt\x12=\n" +
 	"\fcancelled_at\x18\x0f \x01(\v2\x1a.google.protobuf.TimestampR\vcancelledAt\x12!\n" +
-	"\frecording_id\x18\x10 \x01(\tR\vrecordingId\x126\n" +
+	"\frecording_id\x18\x10 \x01(\tR\vrecordingId\x12'\n" +
+	"\x0fconversation_id\x18\x1f \x01(\tR\x0econversationId\x126\n" +
 	"\tmy_status\x18\x11 \x01(\x0e2\x19.calaba.v1.AttendeeStatusR\bmyStatus\x126\n" +
 	"\x06counts\x18\x12 \x01(\v2\x1e.calaba.v1.CalendarEventCountsR\x06counts\x12>\n" +
 	"\tattendees\x18\x13 \x03(\v2 .calaba.v1.CalendarEventAttendeeR\tattendees\x12O\n" +

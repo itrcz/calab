@@ -82,6 +82,67 @@ func (ConversationStatus) EnumDescriptor() ([]byte, []int) {
 	return file_calaba_v1_conversation_proto_rawDescGZIP(), []int{0}
 }
 
+// What a conversation is a recording of (ADR-0200 §1). Every recording of a room's voice is a
+// conversation; the kind decides who reads it (conversations.Bound) and how the archive labels it.
+type ConversationKind int32
+
+const (
+	// An older server; clients read it as CONTINUOUS.
+	ConversationKind_CONVERSATION_KIND_UNSPECIFIED ConversationKind = 0
+	// Continuous recording of a permanent room (ADR-0181): a participant reads what was spoken
+	// while they were in the voice.
+	ConversationKind_CONVERSATION_KIND_CONTINUOUS ConversationKind = 1
+	// A meeting recording started by a person («Запись встречи»; label «Ручная запись»): whoever
+	// was in the call while it was recorded reads it whole (ADR-0200 §2).
+	ConversationKind_CONVERSATION_KIND_MANUAL ConversationKind = 2
+	// A meeting recording started by the autorecord of a temporary room (label «Автозапись»); read
+	// like MANUAL.
+	ConversationKind_CONVERSATION_KIND_MEETING_AUTO ConversationKind = 3
+)
+
+// Enum value maps for ConversationKind.
+var (
+	ConversationKind_name = map[int32]string{
+		0: "CONVERSATION_KIND_UNSPECIFIED",
+		1: "CONVERSATION_KIND_CONTINUOUS",
+		2: "CONVERSATION_KIND_MANUAL",
+		3: "CONVERSATION_KIND_MEETING_AUTO",
+	}
+	ConversationKind_value = map[string]int32{
+		"CONVERSATION_KIND_UNSPECIFIED":  0,
+		"CONVERSATION_KIND_CONTINUOUS":   1,
+		"CONVERSATION_KIND_MANUAL":       2,
+		"CONVERSATION_KIND_MEETING_AUTO": 3,
+	}
+)
+
+func (x ConversationKind) Enum() *ConversationKind {
+	p := new(ConversationKind)
+	*p = x
+	return p
+}
+
+func (x ConversationKind) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (ConversationKind) Descriptor() protoreflect.EnumDescriptor {
+	return file_calaba_v1_conversation_proto_enumTypes[1].Descriptor()
+}
+
+func (ConversationKind) Type() protoreflect.EnumType {
+	return &file_calaba_v1_conversation_proto_enumTypes[1]
+}
+
+func (x ConversationKind) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use ConversationKind.Descriptor instead.
+func (ConversationKind) EnumDescriptor() ([]byte, []int) {
+	return file_calaba_v1_conversation_proto_rawDescGZIP(), []int{1}
+}
+
 // What the caller may read of a conversation.
 type ConversationAccess int32
 
@@ -124,11 +185,11 @@ func (x ConversationAccess) String() string {
 }
 
 func (ConversationAccess) Descriptor() protoreflect.EnumDescriptor {
-	return file_calaba_v1_conversation_proto_enumTypes[1].Descriptor()
+	return file_calaba_v1_conversation_proto_enumTypes[2].Descriptor()
 }
 
 func (ConversationAccess) Type() protoreflect.EnumType {
-	return &file_calaba_v1_conversation_proto_enumTypes[1]
+	return &file_calaba_v1_conversation_proto_enumTypes[2]
 }
 
 func (x ConversationAccess) Number() protoreflect.EnumNumber {
@@ -137,7 +198,7 @@ func (x ConversationAccess) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ConversationAccess.Descriptor instead.
 func (ConversationAccess) EnumDescriptor() ([]byte, []int) {
-	return file_calaba_v1_conversation_proto_rawDescGZIP(), []int{1}
+	return file_calaba_v1_conversation_proto_rawDescGZIP(), []int{2}
 }
 
 // The recognition of one remark.
@@ -180,11 +241,11 @@ func (x RemarkStatus) String() string {
 }
 
 func (RemarkStatus) Descriptor() protoreflect.EnumDescriptor {
-	return file_calaba_v1_conversation_proto_enumTypes[2].Descriptor()
+	return file_calaba_v1_conversation_proto_enumTypes[3].Descriptor()
 }
 
 func (RemarkStatus) Type() protoreflect.EnumType {
-	return &file_calaba_v1_conversation_proto_enumTypes[2]
+	return &file_calaba_v1_conversation_proto_enumTypes[3]
 }
 
 func (x RemarkStatus) Number() protoreflect.EnumNumber {
@@ -193,7 +254,7 @@ func (x RemarkStatus) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use RemarkStatus.Descriptor instead.
 func (RemarkStatus) EnumDescriptor() ([]byte, []int) {
-	return file_calaba_v1_conversation_proto_rawDescGZIP(), []int{2}
+	return file_calaba_v1_conversation_proto_rawDescGZIP(), []int{3}
 }
 
 // The branches of POST /api/conversations/search (ADR-0186 §4, step 3). By meaning needs the
@@ -235,11 +296,11 @@ func (x ConversationSearchMode) String() string {
 }
 
 func (ConversationSearchMode) Descriptor() protoreflect.EnumDescriptor {
-	return file_calaba_v1_conversation_proto_enumTypes[3].Descriptor()
+	return file_calaba_v1_conversation_proto_enumTypes[4].Descriptor()
 }
 
 func (ConversationSearchMode) Type() protoreflect.EnumType {
-	return &file_calaba_v1_conversation_proto_enumTypes[3]
+	return &file_calaba_v1_conversation_proto_enumTypes[4]
 }
 
 func (x ConversationSearchMode) Number() protoreflect.EnumNumber {
@@ -248,7 +309,7 @@ func (x ConversationSearchMode) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ConversationSearchMode.Descriptor instead.
 func (ConversationSearchMode) EnumDescriptor() ([]byte, []int) {
-	return file_calaba_v1_conversation_proto_rawDescGZIP(), []int{3}
+	return file_calaba_v1_conversation_proto_rawDescGZIP(), []int{4}
 }
 
 type AskConversationsResult int32
@@ -299,11 +360,11 @@ func (x AskConversationsResult) String() string {
 }
 
 func (AskConversationsResult) Descriptor() protoreflect.EnumDescriptor {
-	return file_calaba_v1_conversation_proto_enumTypes[4].Descriptor()
+	return file_calaba_v1_conversation_proto_enumTypes[5].Descriptor()
 }
 
 func (AskConversationsResult) Type() protoreflect.EnumType {
-	return &file_calaba_v1_conversation_proto_enumTypes[4]
+	return &file_calaba_v1_conversation_proto_enumTypes[5]
 }
 
 func (x AskConversationsResult) Number() protoreflect.EnumNumber {
@@ -312,7 +373,7 @@ func (x AskConversationsResult) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use AskConversationsResult.Descriptor instead.
 func (AskConversationsResult) EnumDescriptor() ([]byte, []int) {
-	return file_calaba_v1_conversation_proto_rawDescGZIP(), []int{4}
+	return file_calaba_v1_conversation_proto_rawDescGZIP(), []int{5}
 }
 
 type Conversation struct {
@@ -347,8 +408,14 @@ type Conversation struct {
 	// §9: the nickname in the workspace, else the display name; «Удалённый аккаунт»). Lists and
 	// GET only, not ROOM_CONVERSATION.
 	ParticipantNames []string `protobuf:"bytes,15,rep,name=participant_names,json=participantNames,proto3" json:"participant_names,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// What it is a recording of (ADR-0200 §1). Set in lists, GET, search hits and ROOM_CONVERSATION.
+	Kind ConversationKind `protobuf:"varint,16,opt,name=kind,proto3,enum=calaba.v1.ConversationKind" json:"kind,omitempty"`
+	// MANUAL / MEETING_AUTO, FULL only: a meeting recording made before ADR-0200 and migrated into
+	// the archive still keeps its one audio file — GET /api/conversations/{id}/audio answers. Its
+	// remarks have no audio of their own (has_audio = false). False once the file's term has passed.
+	HasFileAudio  bool `protobuf:"varint,17,opt,name=has_file_audio,json=hasFileAudio,proto3" json:"has_file_audio,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Conversation) Reset() {
@@ -486,20 +553,46 @@ func (x *Conversation) GetParticipantNames() []string {
 	return nil
 }
 
+func (x *Conversation) GetKind() ConversationKind {
+	if x != nil {
+		return x.Kind
+	}
+	return ConversationKind_CONVERSATION_KIND_UNSPECIFIED
+}
+
+func (x *Conversation) GetHasFileAudio() bool {
+	if x != nil {
+		return x.HasFileAudio
+	}
+	return false
+}
+
 type ConversationRemark struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Id    string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	// The author; empty for a phone line or a deleted account.
+	// The author; empty for a phone line, a deleted account or a speaker of a migrated meeting
+	// recording who was matched to nobody.
 	UserId string `protobuf:"bytes,2,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
 	// The author's label as the transcript has it: the nickname in the workspace, else the display
-	// name; «Абонент по телефону», «Удалённый аккаунт».
+	// name; «Абонент по телефону», «Удалённый аккаунт»; «Спикер N» for an unmatched speaker of a
+	// migrated meeting recording (ADR-0200 §8).
 	Name       string                 `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`
 	StartedAt  *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=started_at,json=startedAt,proto3" json:"started_at,omitempty"`
 	DurationMs int32                  `protobuf:"varint,5,opt,name=duration_ms,json=durationMs,proto3" json:"duration_ms,omitempty"`
 	Text       string                 `protobuf:"bytes,6,opt,name=text,proto3" json:"text,omitempty"`
 	Status     RemarkStatus           `protobuf:"varint,7,opt,name=status,proto3,enum=calaba.v1.RemarkStatus" json:"status,omitempty"`
 	// GET /api/conversations/{id}/remarks/{rid}/audio answers (Ogg/Opus).
-	HasAudio      bool `protobuf:"varint,8,opt,name=has_audio,json=hasAudio,proto3" json:"has_audio,omitempty"`
+	HasAudio bool `protobuf:"varint,8,opt,name=has_audio,json=hasAudio,proto3" json:"has_audio,omitempty"`
+	// The remark is hidden (ADR-0200 §7): text is empty and has_audio is false in every response
+	// but GET /api/conversations/{id}/remarks/{rid}/hidden; the author, the time and the duration
+	// stay, so the course of the talk reads. status is what it was. The hidden text never goes to a
+	// client by any other route, event, search hit or answer.
+	Hidden bool `protobuf:"varint,9,opt,name=hidden,proto3" json:"hidden,omitempty"`
+	// hidden only: who hid it (empty when that account is gone), their label as the transcript
+	// names people, and when.
+	HiddenBy      string                 `protobuf:"bytes,10,opt,name=hidden_by,json=hiddenBy,proto3" json:"hidden_by,omitempty"`
+	HiddenByName  string                 `protobuf:"bytes,11,opt,name=hidden_by_name,json=hiddenByName,proto3" json:"hidden_by_name,omitempty"`
+	HiddenAt      *timestamppb.Timestamp `protobuf:"bytes,12,opt,name=hidden_at,json=hiddenAt,proto3" json:"hidden_at,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -590,6 +683,92 @@ func (x *ConversationRemark) GetHasAudio() bool {
 	return false
 }
 
+func (x *ConversationRemark) GetHidden() bool {
+	if x != nil {
+		return x.Hidden
+	}
+	return false
+}
+
+func (x *ConversationRemark) GetHiddenBy() string {
+	if x != nil {
+		return x.HiddenBy
+	}
+	return ""
+}
+
+func (x *ConversationRemark) GetHiddenByName() string {
+	if x != nil {
+		return x.HiddenByName
+	}
+	return ""
+}
+
+func (x *ConversationRemark) GetHiddenAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.HiddenAt
+	}
+	return nil
+}
+
+// POST /api/conversations/{id}/remarks/{rid}/hide → 204: hide a remark; DELETE of the same path
+// → 204: bring it back. Both idempotent, no body (ADR-0200 §7). Hide: the author — their own
+// remark while they read it; MANAGE_RECORDINGS in the room — any. Bring back: the same people and
+// the workspace owner. People only: never a guest, a bot (as itself or on behalf) or an agent.
+// 404 when the caller reads nothing of the conversation or the remark is not among what they
+// read; 403 FORBIDDEN when they read it but may not hide it. Everyone who sees the conversation
+// gets ROOM_CONVERSATION with remarks_changed.
+//
+// GET /api/conversations/{id}/remarks/{rid}/hidden: the text of a hidden remark, for the
+// workspace owner alone and only where the owner reads the conversation (a private room: with
+// «Владелец видит приватное»); anyone else, and a remark that is not hidden — 404. Cache-Control:
+// no-store. The text only: remark.has_audio is false, the audio of a hidden remark is given to
+// nobody. Every call is journaled (remark_reveal) without the text.
+type GetHiddenRemarkResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The remark with its text; hidden, hidden_by and hidden_at stay set.
+	Remark        *ConversationRemark `protobuf:"bytes,1,opt,name=remark,proto3" json:"remark,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetHiddenRemarkResponse) Reset() {
+	*x = GetHiddenRemarkResponse{}
+	mi := &file_calaba_v1_conversation_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetHiddenRemarkResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetHiddenRemarkResponse) ProtoMessage() {}
+
+func (x *GetHiddenRemarkResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_calaba_v1_conversation_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetHiddenRemarkResponse.ProtoReflect.Descriptor instead.
+func (*GetHiddenRemarkResponse) Descriptor() ([]byte, []int) {
+	return file_calaba_v1_conversation_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *GetHiddenRemarkResponse) GetRemark() *ConversationRemark {
+	if x != nil {
+		return x.Remark
+	}
+	return nil
+}
+
 // GET /api/rooms/{id}/conversations?before=<conversation id>&limit=<1..100, default 30>
 // &from=<RFC 3339>&to=<RFC 3339>&people=<user id,…>: the room's conversations the caller sees,
 // newest first (by started_at, then id: ids are random, not ordered in time). from / to bound
@@ -605,7 +784,7 @@ type ListConversationsResponse struct {
 
 func (x *ListConversationsResponse) Reset() {
 	*x = ListConversationsResponse{}
-	mi := &file_calaba_v1_conversation_proto_msgTypes[2]
+	mi := &file_calaba_v1_conversation_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -617,7 +796,7 @@ func (x *ListConversationsResponse) String() string {
 func (*ListConversationsResponse) ProtoMessage() {}
 
 func (x *ListConversationsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_conversation_proto_msgTypes[2]
+	mi := &file_calaba_v1_conversation_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -630,7 +809,7 @@ func (x *ListConversationsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListConversationsResponse.ProtoReflect.Descriptor instead.
 func (*ListConversationsResponse) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_conversation_proto_rawDescGZIP(), []int{2}
+	return file_calaba_v1_conversation_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *ListConversationsResponse) GetConversations() []*Conversation {
@@ -659,7 +838,7 @@ type GetConversationResponse struct {
 
 func (x *GetConversationResponse) Reset() {
 	*x = GetConversationResponse{}
-	mi := &file_calaba_v1_conversation_proto_msgTypes[3]
+	mi := &file_calaba_v1_conversation_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -671,7 +850,7 @@ func (x *GetConversationResponse) String() string {
 func (*GetConversationResponse) ProtoMessage() {}
 
 func (x *GetConversationResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_conversation_proto_msgTypes[3]
+	mi := &file_calaba_v1_conversation_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -684,7 +863,7 @@ func (x *GetConversationResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetConversationResponse.ProtoReflect.Descriptor instead.
 func (*GetConversationResponse) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_conversation_proto_rawDescGZIP(), []int{3}
+	return file_calaba_v1_conversation_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *GetConversationResponse) GetConversation() *Conversation {
@@ -701,7 +880,8 @@ func (x *GetConversationResponse) GetRemarks() []*ConversationRemark {
 	return nil
 }
 
-// A conversation of a room was opened, closed, summarized, lost its audio or was deleted
+// A conversation of a room was opened, closed, summarized, lost its audio, was deleted, or a
+// remark of it was hidden or brought back (remarks_changed, ADR-0200 §7)
 // (ADR-0181 §11): to those who may see it — VIEW_CONVERSATIONS or MANAGE_RECORDINGS in the room,
 // and its participants (never guests or bots). conversation carries the times and the status
 // only (access TIMES, no people or text) — to a participant without either right who heard every
@@ -719,13 +899,18 @@ type RoomConversation struct {
 	// the times, and only for a person's deletion of the conversation or of its audio — never its
 	// opening, closing or summary, which would tell them when it went on without them (ADR-0181 §6.4).
 	PartialAudience []string `protobuf:"bytes,5,rep,name=partial_audience,json=partialAudience,proto3" json:"partial_audience,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// A remark was hidden or brought back (ADR-0200 §7). Neither the remark's id nor any text: a
+	// client that shows the conversation asks GET /api/conversations/{id} again and drops what it
+	// keeps of it (search results, a hidden text the owner opened). Goes to the same people as a
+	// deletion: who reads everything, audience and partial_audience.
+	RemarksChanged bool `protobuf:"varint,6,opt,name=remarks_changed,json=remarksChanged,proto3" json:"remarks_changed,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *RoomConversation) Reset() {
 	*x = RoomConversation{}
-	mi := &file_calaba_v1_conversation_proto_msgTypes[4]
+	mi := &file_calaba_v1_conversation_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -737,7 +922,7 @@ func (x *RoomConversation) String() string {
 func (*RoomConversation) ProtoMessage() {}
 
 func (x *RoomConversation) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_conversation_proto_msgTypes[4]
+	mi := &file_calaba_v1_conversation_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -750,7 +935,7 @@ func (x *RoomConversation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RoomConversation.ProtoReflect.Descriptor instead.
 func (*RoomConversation) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_conversation_proto_rawDescGZIP(), []int{4}
+	return file_calaba_v1_conversation_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *RoomConversation) GetWorkspaceId() string {
@@ -788,6 +973,13 @@ func (x *RoomConversation) GetPartialAudience() []string {
 	return nil
 }
 
+func (x *RoomConversation) GetRemarksChanged() bool {
+	if x != nil {
+		return x.RemarksChanged
+	}
+	return false
+}
+
 // POST /api/conversations/search (ADR-0186, step 1: by words): chunks of conversations — remarks
 // heard by the same people — that match the question, best first, only among those the caller
 // may read whole (VIEW_CONVERSATIONS in the room, or they heard every remark of the chunk): the
@@ -819,7 +1011,7 @@ type SearchConversationsRequest struct {
 
 func (x *SearchConversationsRequest) Reset() {
 	*x = SearchConversationsRequest{}
-	mi := &file_calaba_v1_conversation_proto_msgTypes[5]
+	mi := &file_calaba_v1_conversation_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -831,7 +1023,7 @@ func (x *SearchConversationsRequest) String() string {
 func (*SearchConversationsRequest) ProtoMessage() {}
 
 func (x *SearchConversationsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_conversation_proto_msgTypes[5]
+	mi := &file_calaba_v1_conversation_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -844,7 +1036,7 @@ func (x *SearchConversationsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SearchConversationsRequest.ProtoReflect.Descriptor instead.
 func (*SearchConversationsRequest) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_conversation_proto_rawDescGZIP(), []int{5}
+	return file_calaba_v1_conversation_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *SearchConversationsRequest) GetQuery() string {
@@ -920,7 +1112,7 @@ type ConversationSearchHit struct {
 
 func (x *ConversationSearchHit) Reset() {
 	*x = ConversationSearchHit{}
-	mi := &file_calaba_v1_conversation_proto_msgTypes[6]
+	mi := &file_calaba_v1_conversation_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -932,7 +1124,7 @@ func (x *ConversationSearchHit) String() string {
 func (*ConversationSearchHit) ProtoMessage() {}
 
 func (x *ConversationSearchHit) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_conversation_proto_msgTypes[6]
+	mi := &file_calaba_v1_conversation_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -945,7 +1137,7 @@ func (x *ConversationSearchHit) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConversationSearchHit.ProtoReflect.Descriptor instead.
 func (*ConversationSearchHit) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_conversation_proto_rawDescGZIP(), []int{6}
+	return file_calaba_v1_conversation_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *ConversationSearchHit) GetConversation() *Conversation {
@@ -984,7 +1176,7 @@ type SearchConversationsResponse struct {
 
 func (x *SearchConversationsResponse) Reset() {
 	*x = SearchConversationsResponse{}
-	mi := &file_calaba_v1_conversation_proto_msgTypes[7]
+	mi := &file_calaba_v1_conversation_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -996,7 +1188,7 @@ func (x *SearchConversationsResponse) String() string {
 func (*SearchConversationsResponse) ProtoMessage() {}
 
 func (x *SearchConversationsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_conversation_proto_msgTypes[7]
+	mi := &file_calaba_v1_conversation_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1009,7 +1201,7 @@ func (x *SearchConversationsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SearchConversationsResponse.ProtoReflect.Descriptor instead.
 func (*SearchConversationsResponse) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_conversation_proto_rawDescGZIP(), []int{7}
+	return file_calaba_v1_conversation_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *SearchConversationsResponse) GetHits() []*ConversationSearchHit {
@@ -1060,7 +1252,7 @@ type AskConversationsRequest struct {
 
 func (x *AskConversationsRequest) Reset() {
 	*x = AskConversationsRequest{}
-	mi := &file_calaba_v1_conversation_proto_msgTypes[8]
+	mi := &file_calaba_v1_conversation_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1072,7 +1264,7 @@ func (x *AskConversationsRequest) String() string {
 func (*AskConversationsRequest) ProtoMessage() {}
 
 func (x *AskConversationsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_conversation_proto_msgTypes[8]
+	mi := &file_calaba_v1_conversation_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1085,7 +1277,7 @@ func (x *AskConversationsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AskConversationsRequest.ProtoReflect.Descriptor instead.
 func (*AskConversationsRequest) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_conversation_proto_rawDescGZIP(), []int{8}
+	return file_calaba_v1_conversation_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *AskConversationsRequest) GetQuestion() string {
@@ -1152,7 +1344,7 @@ type ConversationCitation struct {
 
 func (x *ConversationCitation) Reset() {
 	*x = ConversationCitation{}
-	mi := &file_calaba_v1_conversation_proto_msgTypes[9]
+	mi := &file_calaba_v1_conversation_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1164,7 +1356,7 @@ func (x *ConversationCitation) String() string {
 func (*ConversationCitation) ProtoMessage() {}
 
 func (x *ConversationCitation) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_conversation_proto_msgTypes[9]
+	mi := &file_calaba_v1_conversation_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1177,7 +1369,7 @@ func (x *ConversationCitation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConversationCitation.ProtoReflect.Descriptor instead.
 func (*ConversationCitation) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_conversation_proto_rawDescGZIP(), []int{9}
+	return file_calaba_v1_conversation_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *ConversationCitation) GetN() uint32 {
@@ -1232,7 +1424,7 @@ type AskConversationsResponse struct {
 
 func (x *AskConversationsResponse) Reset() {
 	*x = AskConversationsResponse{}
-	mi := &file_calaba_v1_conversation_proto_msgTypes[10]
+	mi := &file_calaba_v1_conversation_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1244,7 +1436,7 @@ func (x *AskConversationsResponse) String() string {
 func (*AskConversationsResponse) ProtoMessage() {}
 
 func (x *AskConversationsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_conversation_proto_msgTypes[10]
+	mi := &file_calaba_v1_conversation_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1257,7 +1449,7 @@ func (x *AskConversationsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AskConversationsResponse.ProtoReflect.Descriptor instead.
 func (*AskConversationsResponse) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_conversation_proto_rawDescGZIP(), []int{10}
+	return file_calaba_v1_conversation_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *AskConversationsResponse) GetResult() AskConversationsResult {
@@ -1299,7 +1491,7 @@ var File_calaba_v1_conversation_proto protoreflect.FileDescriptor
 
 const file_calaba_v1_conversation_proto_rawDesc = "" +
 	"\n" +
-	"\x1ccalaba/v1/conversation.proto\x12\tcalaba.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xcc\x04\n" +
+	"\x1ccalaba/v1/conversation.proto\x12\tcalaba.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xa3\x05\n" +
 	"\fConversation\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12!\n" +
 	"\fworkspace_id\x18\x02 \x01(\tR\vworkspaceId\x12\x17\n" +
@@ -1317,7 +1509,9 @@ const file_calaba_v1_conversation_proto_rawDesc = "" +
 	"\raudio_deleted\x18\f \x01(\bR\faudioDeleted\x12!\n" +
 	"\fremark_count\x18\r \x01(\rR\vremarkCount\x12\x18\n" +
 	"\adeleted\x18\x0e \x01(\bR\adeleted\x12+\n" +
-	"\x11participant_names\x18\x0f \x03(\tR\x10participantNames\"\x8f\x02\n" +
+	"\x11participant_names\x18\x0f \x03(\tR\x10participantNames\x12/\n" +
+	"\x04kind\x18\x10 \x01(\x0e2\x1b.calaba.v1.ConversationKindR\x04kind\x12$\n" +
+	"\x0ehas_file_audio\x18\x11 \x01(\bR\fhasFileAudio\"\xa3\x03\n" +
 	"\x12ConversationRemark\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x17\n" +
 	"\auser_id\x18\x02 \x01(\tR\x06userId\x12\x12\n" +
@@ -1328,20 +1522,28 @@ const file_calaba_v1_conversation_proto_rawDesc = "" +
 	"durationMs\x12\x12\n" +
 	"\x04text\x18\x06 \x01(\tR\x04text\x12/\n" +
 	"\x06status\x18\a \x01(\x0e2\x17.calaba.v1.RemarkStatusR\x06status\x12\x1b\n" +
-	"\thas_audio\x18\b \x01(\bR\bhasAudio\"{\n" +
+	"\thas_audio\x18\b \x01(\bR\bhasAudio\x12\x16\n" +
+	"\x06hidden\x18\t \x01(\bR\x06hidden\x12\x1b\n" +
+	"\thidden_by\x18\n" +
+	" \x01(\tR\bhiddenBy\x12$\n" +
+	"\x0ehidden_by_name\x18\v \x01(\tR\fhiddenByName\x127\n" +
+	"\thidden_at\x18\f \x01(\v2\x1a.google.protobuf.TimestampR\bhiddenAt\"P\n" +
+	"\x17GetHiddenRemarkResponse\x125\n" +
+	"\x06remark\x18\x01 \x01(\v2\x1d.calaba.v1.ConversationRemarkR\x06remark\"{\n" +
 	"\x19ListConversationsResponse\x12=\n" +
 	"\rconversations\x18\x01 \x03(\v2\x17.calaba.v1.ConversationR\rconversations\x12\x1f\n" +
 	"\vnext_before\x18\x02 \x01(\tR\n" +
 	"nextBefore\"\x8f\x01\n" +
 	"\x17GetConversationResponse\x12;\n" +
 	"\fconversation\x18\x01 \x01(\v2\x17.calaba.v1.ConversationR\fconversation\x127\n" +
-	"\aremarks\x18\x02 \x03(\v2\x1d.calaba.v1.ConversationRemarkR\aremarks\"\xd2\x01\n" +
+	"\aremarks\x18\x02 \x03(\v2\x1d.calaba.v1.ConversationRemarkR\aremarks\"\xfb\x01\n" +
 	"\x10RoomConversation\x12!\n" +
 	"\fworkspace_id\x18\x01 \x01(\tR\vworkspaceId\x12\x17\n" +
 	"\aroom_id\x18\x02 \x01(\tR\x06roomId\x12;\n" +
 	"\fconversation\x18\x03 \x01(\v2\x17.calaba.v1.ConversationR\fconversation\x12\x1a\n" +
 	"\baudience\x18\x04 \x03(\tR\baudience\x12)\n" +
-	"\x10partial_audience\x18\x05 \x03(\tR\x0fpartialAudience\"\xaf\x02\n" +
+	"\x10partial_audience\x18\x05 \x03(\tR\x0fpartialAudience\x12'\n" +
+	"\x0fremarks_changed\x18\x06 \x01(\bR\x0eremarksChanged\"\xaf\x02\n" +
 	"\x1aSearchConversationsRequest\x12\x14\n" +
 	"\x05query\x18\x01 \x01(\tR\x05query\x12!\n" +
 	"\fworkspace_id\x18\x02 \x01(\tR\vworkspaceId\x12\x17\n" +
@@ -1384,7 +1586,12 @@ const file_calaba_v1_conversation_proto_rawDesc = "" +
 	"\x18CONVERSATION_STATUS_OPEN\x10\x01\x12\"\n" +
 	"\x1eCONVERSATION_STATUS_PROCESSING\x10\x02\x12\x1c\n" +
 	"\x18CONVERSATION_STATUS_DONE\x10\x03\x12\x1e\n" +
-	"\x1aCONVERSATION_STATUS_FAILED\x10\x04*\x97\x01\n" +
+	"\x1aCONVERSATION_STATUS_FAILED\x10\x04*\x99\x01\n" +
+	"\x10ConversationKind\x12!\n" +
+	"\x1dCONVERSATION_KIND_UNSPECIFIED\x10\x00\x12 \n" +
+	"\x1cCONVERSATION_KIND_CONTINUOUS\x10\x01\x12\x1c\n" +
+	"\x18CONVERSATION_KIND_MANUAL\x10\x02\x12\"\n" +
+	"\x1eCONVERSATION_KIND_MEETING_AUTO\x10\x03*\x97\x01\n" +
 	"\x12ConversationAccess\x12#\n" +
 	"\x1fCONVERSATION_ACCESS_UNSPECIFIED\x10\x00\x12\x1c\n" +
 	"\x18CONVERSATION_ACCESS_FULL\x10\x01\x12\x1f\n" +
@@ -1422,55 +1629,60 @@ func file_calaba_v1_conversation_proto_rawDescGZIP() []byte {
 	return file_calaba_v1_conversation_proto_rawDescData
 }
 
-var file_calaba_v1_conversation_proto_enumTypes = make([]protoimpl.EnumInfo, 5)
-var file_calaba_v1_conversation_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
+var file_calaba_v1_conversation_proto_enumTypes = make([]protoimpl.EnumInfo, 6)
+var file_calaba_v1_conversation_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
 var file_calaba_v1_conversation_proto_goTypes = []any{
 	(ConversationStatus)(0),             // 0: calaba.v1.ConversationStatus
-	(ConversationAccess)(0),             // 1: calaba.v1.ConversationAccess
-	(RemarkStatus)(0),                   // 2: calaba.v1.RemarkStatus
-	(ConversationSearchMode)(0),         // 3: calaba.v1.ConversationSearchMode
-	(AskConversationsResult)(0),         // 4: calaba.v1.AskConversationsResult
-	(*Conversation)(nil),                // 5: calaba.v1.Conversation
-	(*ConversationRemark)(nil),          // 6: calaba.v1.ConversationRemark
-	(*ListConversationsResponse)(nil),   // 7: calaba.v1.ListConversationsResponse
-	(*GetConversationResponse)(nil),     // 8: calaba.v1.GetConversationResponse
-	(*RoomConversation)(nil),            // 9: calaba.v1.RoomConversation
-	(*SearchConversationsRequest)(nil),  // 10: calaba.v1.SearchConversationsRequest
-	(*ConversationSearchHit)(nil),       // 11: calaba.v1.ConversationSearchHit
-	(*SearchConversationsResponse)(nil), // 12: calaba.v1.SearchConversationsResponse
-	(*AskConversationsRequest)(nil),     // 13: calaba.v1.AskConversationsRequest
-	(*ConversationCitation)(nil),        // 14: calaba.v1.ConversationCitation
-	(*AskConversationsResponse)(nil),    // 15: calaba.v1.AskConversationsResponse
-	(*timestamppb.Timestamp)(nil),       // 16: google.protobuf.Timestamp
+	(ConversationKind)(0),               // 1: calaba.v1.ConversationKind
+	(ConversationAccess)(0),             // 2: calaba.v1.ConversationAccess
+	(RemarkStatus)(0),                   // 3: calaba.v1.RemarkStatus
+	(ConversationSearchMode)(0),         // 4: calaba.v1.ConversationSearchMode
+	(AskConversationsResult)(0),         // 5: calaba.v1.AskConversationsResult
+	(*Conversation)(nil),                // 6: calaba.v1.Conversation
+	(*ConversationRemark)(nil),          // 7: calaba.v1.ConversationRemark
+	(*GetHiddenRemarkResponse)(nil),     // 8: calaba.v1.GetHiddenRemarkResponse
+	(*ListConversationsResponse)(nil),   // 9: calaba.v1.ListConversationsResponse
+	(*GetConversationResponse)(nil),     // 10: calaba.v1.GetConversationResponse
+	(*RoomConversation)(nil),            // 11: calaba.v1.RoomConversation
+	(*SearchConversationsRequest)(nil),  // 12: calaba.v1.SearchConversationsRequest
+	(*ConversationSearchHit)(nil),       // 13: calaba.v1.ConversationSearchHit
+	(*SearchConversationsResponse)(nil), // 14: calaba.v1.SearchConversationsResponse
+	(*AskConversationsRequest)(nil),     // 15: calaba.v1.AskConversationsRequest
+	(*ConversationCitation)(nil),        // 16: calaba.v1.ConversationCitation
+	(*AskConversationsResponse)(nil),    // 17: calaba.v1.AskConversationsResponse
+	(*timestamppb.Timestamp)(nil),       // 18: google.protobuf.Timestamp
 }
 var file_calaba_v1_conversation_proto_depIdxs = []int32{
-	16, // 0: calaba.v1.Conversation.started_at:type_name -> google.protobuf.Timestamp
-	16, // 1: calaba.v1.Conversation.ended_at:type_name -> google.protobuf.Timestamp
+	18, // 0: calaba.v1.Conversation.started_at:type_name -> google.protobuf.Timestamp
+	18, // 1: calaba.v1.Conversation.ended_at:type_name -> google.protobuf.Timestamp
 	0,  // 2: calaba.v1.Conversation.status:type_name -> calaba.v1.ConversationStatus
-	1,  // 3: calaba.v1.Conversation.access:type_name -> calaba.v1.ConversationAccess
-	16, // 4: calaba.v1.ConversationRemark.started_at:type_name -> google.protobuf.Timestamp
-	2,  // 5: calaba.v1.ConversationRemark.status:type_name -> calaba.v1.RemarkStatus
-	5,  // 6: calaba.v1.ListConversationsResponse.conversations:type_name -> calaba.v1.Conversation
-	5,  // 7: calaba.v1.GetConversationResponse.conversation:type_name -> calaba.v1.Conversation
-	6,  // 8: calaba.v1.GetConversationResponse.remarks:type_name -> calaba.v1.ConversationRemark
-	5,  // 9: calaba.v1.RoomConversation.conversation:type_name -> calaba.v1.Conversation
-	16, // 10: calaba.v1.SearchConversationsRequest.from:type_name -> google.protobuf.Timestamp
-	16, // 11: calaba.v1.SearchConversationsRequest.to:type_name -> google.protobuf.Timestamp
-	3,  // 12: calaba.v1.SearchConversationsRequest.mode:type_name -> calaba.v1.ConversationSearchMode
-	5,  // 13: calaba.v1.ConversationSearchHit.conversation:type_name -> calaba.v1.Conversation
-	6,  // 14: calaba.v1.ConversationSearchHit.remarks:type_name -> calaba.v1.ConversationRemark
-	11, // 15: calaba.v1.SearchConversationsResponse.hits:type_name -> calaba.v1.ConversationSearchHit
-	16, // 16: calaba.v1.AskConversationsRequest.from:type_name -> google.protobuf.Timestamp
-	16, // 17: calaba.v1.AskConversationsRequest.to:type_name -> google.protobuf.Timestamp
-	16, // 18: calaba.v1.ConversationCitation.at:type_name -> google.protobuf.Timestamp
-	4,  // 19: calaba.v1.AskConversationsResponse.result:type_name -> calaba.v1.AskConversationsResult
-	14, // 20: calaba.v1.AskConversationsResponse.citations:type_name -> calaba.v1.ConversationCitation
-	11, // 21: calaba.v1.AskConversationsResponse.hits:type_name -> calaba.v1.ConversationSearchHit
-	22, // [22:22] is the sub-list for method output_type
-	22, // [22:22] is the sub-list for method input_type
-	22, // [22:22] is the sub-list for extension type_name
-	22, // [22:22] is the sub-list for extension extendee
-	0,  // [0:22] is the sub-list for field type_name
+	2,  // 3: calaba.v1.Conversation.access:type_name -> calaba.v1.ConversationAccess
+	1,  // 4: calaba.v1.Conversation.kind:type_name -> calaba.v1.ConversationKind
+	18, // 5: calaba.v1.ConversationRemark.started_at:type_name -> google.protobuf.Timestamp
+	3,  // 6: calaba.v1.ConversationRemark.status:type_name -> calaba.v1.RemarkStatus
+	18, // 7: calaba.v1.ConversationRemark.hidden_at:type_name -> google.protobuf.Timestamp
+	7,  // 8: calaba.v1.GetHiddenRemarkResponse.remark:type_name -> calaba.v1.ConversationRemark
+	6,  // 9: calaba.v1.ListConversationsResponse.conversations:type_name -> calaba.v1.Conversation
+	6,  // 10: calaba.v1.GetConversationResponse.conversation:type_name -> calaba.v1.Conversation
+	7,  // 11: calaba.v1.GetConversationResponse.remarks:type_name -> calaba.v1.ConversationRemark
+	6,  // 12: calaba.v1.RoomConversation.conversation:type_name -> calaba.v1.Conversation
+	18, // 13: calaba.v1.SearchConversationsRequest.from:type_name -> google.protobuf.Timestamp
+	18, // 14: calaba.v1.SearchConversationsRequest.to:type_name -> google.protobuf.Timestamp
+	4,  // 15: calaba.v1.SearchConversationsRequest.mode:type_name -> calaba.v1.ConversationSearchMode
+	6,  // 16: calaba.v1.ConversationSearchHit.conversation:type_name -> calaba.v1.Conversation
+	7,  // 17: calaba.v1.ConversationSearchHit.remarks:type_name -> calaba.v1.ConversationRemark
+	13, // 18: calaba.v1.SearchConversationsResponse.hits:type_name -> calaba.v1.ConversationSearchHit
+	18, // 19: calaba.v1.AskConversationsRequest.from:type_name -> google.protobuf.Timestamp
+	18, // 20: calaba.v1.AskConversationsRequest.to:type_name -> google.protobuf.Timestamp
+	18, // 21: calaba.v1.ConversationCitation.at:type_name -> google.protobuf.Timestamp
+	5,  // 22: calaba.v1.AskConversationsResponse.result:type_name -> calaba.v1.AskConversationsResult
+	16, // 23: calaba.v1.AskConversationsResponse.citations:type_name -> calaba.v1.ConversationCitation
+	13, // 24: calaba.v1.AskConversationsResponse.hits:type_name -> calaba.v1.ConversationSearchHit
+	25, // [25:25] is the sub-list for method output_type
+	25, // [25:25] is the sub-list for method input_type
+	25, // [25:25] is the sub-list for extension type_name
+	25, // [25:25] is the sub-list for extension extendee
+	0,  // [0:25] is the sub-list for field type_name
 }
 
 func init() { file_calaba_v1_conversation_proto_init() }
@@ -1483,8 +1695,8 @@ func file_calaba_v1_conversation_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_calaba_v1_conversation_proto_rawDesc), len(file_calaba_v1_conversation_proto_rawDesc)),
-			NumEnums:      5,
-			NumMessages:   11,
+			NumEnums:      6,
+			NumMessages:   12,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

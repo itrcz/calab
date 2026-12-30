@@ -54,7 +54,7 @@ func (e *env) found(v Viewer, conv uuid.UUID, q string) [][2]uuid.UUID {
 	var a args
 	b := v.Bind(a.add)
 	rows, err := e.d.Pool.Query(e.ctx, "SELECT k.first_phrase_id, k.last_phrase_id FROM crr_chunks k JOIN crr_conversations c ON c.id = k.conversation_id"+
-		" WHERE k.tsv @@ "+ChunkQuery(a.add(q))+" AND k.conversation_id = "+a.add(conv)+" AND c.deleted_at IS NULL AND "+b.Chunk("k")+
+		" WHERE k.tsv @@ "+ChunkQuery(a.add(q))+" AND k.conversation_id = "+a.add(conv)+" AND c.deleted_at IS NULL AND "+b.Chunk("k")+" AND "+ChunkShown("k")+
 		" ORDER BY k.started_at", a.vals...)
 	if err != nil {
 		e.t.Fatal(err)

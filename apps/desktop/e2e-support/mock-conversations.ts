@@ -17,6 +17,8 @@ export interface MockRemark {
   text: string;
   status: RemarkStatus;
   hasAudio: boolean;
+  /** Hidden (ADR-0200 §7): who and when; `text` stays here and goes out only by …/hidden. */
+  hidden?: { by: string; byName: string; atMs: number };
 }
 
 export interface MockConversation {
@@ -89,7 +91,10 @@ export function conversationFixtures(workspaceId: string, roomId: string, nowMs:
       audioDeleted: false,
       remarks: [
         remark(1, 1, people.anna, a, 'Начинаем планёрку по релизу. Главный вопрос — когда выпускаем 4.34.'),
-        remark(1, 2, people.boris, a + 2 * MIN, 'Миграция готова, но я хочу прогнать её на копии продовой базы, там двести миллионов строк.'),
+        {
+          ...remark(1, 2, people.boris, a + 2 * MIN, 'Миграция готова, но я хочу прогнать её на копии продовой базы, там двести миллионов строк.'),
+          hidden: { by: people.boris, byName: 'Борис Петров', atMs: a + 50 * MIN },
+        },
         remark(1, 3, people.vera, a + 5 * MIN, 'Скриншоты в сторе устарели, обновлю их к пятнице.'),
         remark(1, 4, people.anna, a + 9 * MIN, 'Тогда выпускаем релиз в пятницу, если миграция пройдёт на стенде.'),
         remark(1, 5, people.boris, a + 20 * MIN, 'Прогоню до четверга и отпишусь в канале релиза.'),
@@ -152,6 +157,6 @@ export function searchConversations(
   }
   return rooms
     .flatMap((conv) => readableRemarks(conv).map((remark) => ({ conv, remark })))
-    .filter(({ conv, remark }) => remark.text.toLowerCase().includes(q) && inRange(remark.atMs) && (!f.person || remark.userId === f.person || conv.participants.includes(f.person)))
+    .filter(({ conv, remark }) => !remark.hidden && remark.text.toLowerCase().includes(q) && inRange(remark.atMs) && (!f.person || remark.userId === f.person || conv.participants.includes(f.person)))
     .sort((x, y) => y.remark.atMs - x.remark.atMs);
 }

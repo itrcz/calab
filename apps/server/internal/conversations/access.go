@@ -123,17 +123,37 @@ func (b *Bound) Remark(p string) string {
 	return "(" + p + ".room_id = ANY(" + b.F() + ") OR (" + p + ".room_id = ANY(" + b.H() + ") AND " + b.heard(p) + "))"
 }
 
+// Shown is the condition that the text of remark p (crr_phrases) may be read at all (ADR-0200 §7):
+// the remark is not hidden. It says nothing of the reader — it goes next to Remark or Chunk, next
+// to Spoken — and holds for everyone, the workspace owner included: a hidden text leaves the
+// server by GET …/remarks/{rid}/hidden alone (hidden.go). Every statement that reads, matches or
+// sends the text or the audio of remarks takes it from here (ShownText for the column itself).
+func Shown(p string) string { return p + ".hidden_at IS NULL" }
+
+// ShownText is the text of remark p as the archive gives it: NULL while the remark is hidden.
+func ShownText(p string) string { return "CASE WHEN " + Shown(p) + " THEN " + p + ".text END" }
+
 // Chunk is the condition that the reader may find chunk k (crr_chunks; ADR-0186 §4): VIEW_CONVERSATIONS
 // in its room, or they heard every remark of it in a room they see — not one remark of the range
 // was spoken while they were out (the chunk is cut so that it is all or nothing, but the rule
 // checks the remarks themselves: a wrong cut or a late phrase makes the chunk unfindable, never
 // leaks it). Times (MANAGE_RECORDINGS without the bit) finds no chunks. The first EXISTS is
 // implied by the NOT EXISTS (save an empty range) and makes a stranger's chunk one probe of the
-// presence key. Goes in the same WHERE as the match: nothing is ranked before it.
+// presence key. Goes in the same WHERE as the match: nothing is ranked before it. Always with
+// ChunkShown.
 func (b *Bound) Chunk(k string) string {
 	return "(" + k + ".room_id = ANY(" + b.F() + ") OR (" + k + ".room_id = ANY(" + b.H() + ")" +
 		" AND EXISTS (SELECT 1 FROM crr_presence kp WHERE kp.conversation_id = " + k + ".conversation_id AND kp.user_id = " + b.U() + ")" +
 		" AND NOT EXISTS (SELECT 1 FROM crr_phrases kr WHERE " + ChunkRemarks(k, "kr") + " AND NOT " + b.heard("kr") + ")))"
+}
+
+// ChunkShown is the condition that no remark in the range of chunk k is hidden (ADR-0200 §7): such
+// a chunk is nobody's. Hiding deletes the chunks over the remark and the cut makes none (hidden.go,
+// cut); the search does not rely on it (a wrong cut, an older pod's). Apart from Chunk because of
+// its cost: a probe of the remarks for each chunk, so the ranked search asks it in the order of
+// the rank, until the page is full, and not of every match.
+func ChunkShown(k string) string {
+	return "NOT EXISTS (SELECT 1 FROM crr_phrases kh WHERE " + ChunkRemarks(k, "kh") + " AND NOT " + Shown("kh") + ")"
 }
 
 // ChunkPeople is the people filter of chunk k (ADR-0186 §4), the rule of PeopleSQL at the level of

@@ -150,6 +150,19 @@
 | Саммари, аудио, транскрипт записи (docs/09 #47) | `VIEW_ROOM` room (закрытая — только допущенные) | `files.CanRead`, `recording.transcript` | — |
 | Удалить запись встречи (docs/09 #50) | запустивший, владелец, `MANAGE_MESSAGES` room или `MANAGE_RECORDINGS` ws (ADR-0048) — всегда при `VIEW_ROOM` (закрытая без переопределения — 404) | `recording.remove`; то же правило (`recording.mayDelete`) — у `DELETE /api/messages/{id}` на карточке записи: запись удаляется вместе с ней, иначе `409 RECORDING_DELETE_REQUIRED` (CBF-353) | `mayDeleteRecording` |
 
+Единая запись и скрытые реплики (ADR-0200, CBF-353) — строки S2 действуют, остальные начинают действовать с указанного этапа; до переключения (S8) записи встреч живут по строкам выше.
+
+| Действие | Кто | Сервер | Этап |
+|---|---|---|---|
+| Запустить / остановить запись встречи (сессия) | как выше + тариф с `PlanLimits.continuous_recording` (только Business); остановить — любой, кто может запустить | `conversations` (сессии), `CRR_MANUAL` | S3 |
+| Читать запись встречи (`manual`, `meeting_auto`) целиком | участник звонка (строка в `crr_presence`) с `VIEW_ROOM`; `VIEW_CONVERSATIONS`; владелец (приватная комната — только override / «Владелец видит приватное»). Гость, бот, «чат, куда переслали» — нет | `conversations.Bound` (ветка по `kind`) | S3 |
+| Удалить запись или её звук (любой вид) | `MANAGE_RECORDINGS` room (`rooms.MayManageRecordings`); «запустивший» и `MANAGE_MESSAGES` уходят | `conversations` | S3 |
+| Скрыть реплику | автор — свою (пока читает её по `Bound.Remark`); `MANAGE_RECORDINGS` room (`rooms.MayManageRecordings`) — любую, и без права читать переговор. Только люди | `POST …/remarks/{rid}/hide` (`conversations/hidden.go`) | S2 (действует) |
+| Вернуть реплику | те же и владелец пространства (приватная комната — только при «Владелец видит приватное») | `DELETE …/remarks/{rid}/hide` | S2 (действует) |
+| Открыть текст скрытой реплики | только владелец пространства и только там, где читает переговор (приватная комната — только при «Владелец видит приватное», даже если он её участник); `VIEW_CONVERSATIONS` видит заглушку | `GET …/remarks/{rid}/hidden`; каждый раз — запись `remark_reveal` | S2 (действует) |
+
+Новых битов нет, `computePermissions` не меняется. Маршруты скрытия и `GET /api/conversations/{id}/audio` — `botDeny`, закрыты «от имени» и агентам.
+
 ## Оплата (ADR-0087)
 
 Биты `BILLING_VIEW` / `BILLING_TOPUP` / `BILLING_MANAGE` — уровень пространства, вне `ADMINISTRATOR`; владелец — все три всегда; MANAGE ⊃ TOPUP ⊃ VIEW; гости и боты — никогда. Выдаёт / снимает / назначает / удаляет роль с ними — только владелец (`internal/workspaces/roles.go`). Отказ — `403 BILLING_PERMISSION_REQUIRED`.

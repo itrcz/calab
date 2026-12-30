@@ -94,6 +94,10 @@ message CalendarEvent {
   // Recording of this occurrence (ADR-0025) started by the organizer in the meeting window;
   // empty = none. Its card / transcript: GET /api/rooms/{room_id}/recordings/{id}/transcript.
   string recording_id = 16;
+  // The conversation this occurrence was recorded into (ADR-0200; event_conversations): the
+  // event's link opens it in «Переговоры». Empty = none. Reading it is
+  // GET /api/conversations/{id} — 404 for those who were not in the call.
+  string conversation_id = 31;
   // The caller's own answer; UNSPECIFIED when the caller is not an attendee and in gateway
   // events (clients take it from attendees[]).
   AttendeeStatus my_status = 17;

@@ -229,7 +229,7 @@ func postcheck(ctx context.Context, tx pgx.Tx, req *ragRequest, wss, rooms []uui
 	}
 	var a boards.Args
 	sql := "SELECT k.id, k.conversation_id, k.workspace_id, k.started_at, 0::float8 FROM crr_chunks k JOIN crr_conversations c ON c.id = k.conversation_id" +
-		" WHERE k.id = ANY(" + a.Add(ids) + "::uuid[]) AND " + ragWhere(req, wss, rooms, v, &a)
+		" WHERE k.id = ANY(" + a.Add(ids) + "::uuid[]) AND " + conversations.ChunkShown("k") + " AND " + ragWhere(req, wss, rooms, v, &a)
 	rows, err := tx.Query(ctx, sql, a.Values()...)
 	if err != nil {
 		return nil, err
