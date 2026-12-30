@@ -204,7 +204,8 @@ func (s *Service) searchConversations(w http.ResponseWriter, r *http.Request) er
 // ragWhere is the condition that chunk k (joined with its conversation c) is one reader v may
 // find with the filters of req in rooms of workspaces wss: the visibility rule of a chunk, the
 // deletion, the period and the people. Both branches go through it — the full-text one in the
-// same WHERE as the match, the vector one on every point Qdrant returned (ADR-0186 §4).
+// same WHERE as the match, the vector one on every point Qdrant returned (ADR-0186 §4) — and both
+// ask conversations.ChunkShown next to it.
 func ragWhere(req *ragRequest, wss, rooms []uuid.UUID, v conversations.Viewer, a *boards.Args) string {
 	b := v.Bind(a.Add)
 	sql := "k.workspace_id = ANY(" + a.Add(wss) + "::uuid[]) AND k.room_id = ANY(" + a.Add(rooms) + "::uuid[])" +
@@ -231,10 +232,14 @@ func ragSQL(req *ragRequest, wss, rooms []uuid.UUID, v conversations.Viewer, lim
 	// The rule in the same WHERE as the match: what is ranked and limited is only what the
 	// caller may read whole (ADR-0186 §4, ADR-0181 §12.3). The tie-break orders nothing in
 	// time the caller does not see (conversation ids are random, a chunk's start is theirs).
-	sql := "SELECT k.id, k.conversation_id, k.workspace_id, k.started_at, ts_rank(k.tsv, q.q, 1) AS score" +
+	// The hidden remarks (ChunkShown) are asked outside the ranking, best chunks first (OFFSET 0
+	// keeps the condition there) and before the limit: a few probes instead of one for each match.
+	const order = " ORDER BY k.score DESC, k.conversation_id, k.started_at"
+	sql := "SELECT k.id, k.conversation_id, k.workspace_id, k.started_at, k.score FROM (SELECT * FROM (" +
+		"SELECT k.id, k.conversation_id, k.workspace_id, k.started_at, k.first_phrase_id, k.last_started_at, k.last_phrase_id, ts_rank(k.tsv, q.q, 1) AS score" +
 		" FROM crr_chunks k JOIN crr_conversations c ON c.id = k.conversation_id, " + q + " AS q(q)" +
 		" WHERE k.tsv @@ q.q AND " + ragWhere(req, wss, rooms, v, &a) +
-		" ORDER BY score DESC, k.conversation_id, k.started_at LIMIT " + strconv.Itoa(limit)
+		") k" + order + " OFFSET 0) k WHERE " + conversations.ChunkShown("k") + order + " LIMIT " + strconv.Itoa(limit)
 	return sql, a.Values()
 }
 

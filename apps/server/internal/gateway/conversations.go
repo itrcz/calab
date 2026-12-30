@@ -14,7 +14,8 @@ import (
 // (ADR-0181 §6.4), GET /api/conversations/{id} decides what they read. Of the people, the
 // audience (heard every remark) gets the status; the partial_audience (heard a part) does not —
 // the publisher names it only for a person's deletion, never for the opening, closing or summary.
-// Never guests or bots. Both audiences are stripped before delivery.
+// Never guests or bots. Both audiences are stripped before delivery. remarks_changed (a remark was
+// hidden or brought back, ADR-0200 §7) goes to all of them: it names no remark.
 func (h *Hub) routeConversation(st *wsState, wid, id uuid.UUID, sessions []*Session, e *v1.RoomConversation) {
 	rid := parseID(e.GetRoomId())
 	room := st.rooms[rid]
@@ -31,7 +32,7 @@ func (h *Hub) routeConversation(st *wsState, wid, id uuid.UUID, sessions []*Sess
 	}
 	event := func(c *v1.Conversation) *encEvent {
 		return newScopedEnc(wid, &v1.DispatchEvent{Event: &v1.DispatchEvent_RoomConversation{RoomConversation: &v1.RoomConversation{
-			WorkspaceId: e.GetWorkspaceId(), RoomId: e.GetRoomId(), Conversation: c,
+			WorkspaceId: e.GetWorkspaceId(), RoomId: e.GetRoomId(), Conversation: c, RemarksChanged: e.GetRemarksChanged(),
 		}}})
 	}
 	var times, bare, blind *encEvent // built on first use

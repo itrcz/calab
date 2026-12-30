@@ -426,7 +426,7 @@ func (s *Service) claimEmbed(ctx context.Context, n int) ([]embedChunk, error) {
 func (s *Service) chunkTexts(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]string, map[uuid.UUID][]byte, error) {
 	parts := map[uuid.UUID][]string{}
 	err := s.db.ReadTx(ctx, func(tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, "SELECT k.id, CASE WHEN p.asr_status = 'done' THEN coalesce(p.text, '') ELSE '' END"+
+		rows, err := tx.Query(ctx, "SELECT k.id, CASE WHEN p.asr_status = 'done' THEN coalesce("+ShownText("p")+", '') ELSE '' END"+
 			" FROM crr_chunks k JOIN crr_phrases p ON "+ChunkRemarks("k", "p")+" WHERE k.id = ANY($1::uuid[]) ORDER BY k.id, p.started_at, p.id", ids)
 		if err != nil {
 			return err

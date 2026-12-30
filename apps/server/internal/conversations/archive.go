@@ -48,6 +48,18 @@ func (s *Service) ArchiveRoutes(mux httpx.Router, wrap func(http.Handler) http.H
 	mux.Handle("GET /api/conversations/{id}", wrap(httpx.HandlerFunc(s.getConversation)))
 	mux.Handle("GET /api/conversations/{id}/remarks/{rid}/audio", wrap(httpx.HandlerFunc(s.remarkAudio)))
 	mux.Handle("DELETE /api/conversations/{id}", wrap(httpx.HandlerFunc(s.deleteConversation)))
+	// Hidden remarks (ADR-0200 §7, hidden.go).
+	mux.Handle("POST /api/conversations/{id}/remarks/{rid}/hide", wrap(httpx.HandlerFunc(s.hideRemark)))
+	mux.Handle("DELETE /api/conversations/{id}/remarks/{rid}/hide", wrap(httpx.HandlerFunc(s.unhideRemark)))
+	mux.Handle("GET /api/conversations/{id}/remarks/{rid}/hidden", wrap(httpx.HandlerFunc(s.revealRemark)))
+	// The file of a migrated meeting recording (ADR-0200 §8): registered and classified, stage S7.
+	mux.Handle("GET /api/conversations/{id}/audio", wrap(httpx.HandlerFunc(notImplemented)))
+}
+
+// notImplemented answers 501 on a route whose contract is fixed and whose stage has not landed.
+// It reads nothing and says nothing of the conversation, whoever asks.
+func notImplemented(http.ResponseWriter, *http.Request) error {
+	return httpx.Coded(http.StatusNotImplemented, v1.ErrorCode_ERROR_CODE_UNAVAILABLE, "not implemented yet")
 }
 
 // args collects a statement's arguments.
@@ -89,31 +101,37 @@ func roomViewer(ctx context.Context, roomID uuid.UUID, acc perm.RoomAccess, open
 // conversationRoom resolves conversation {id} and the caller's view of its room: 404 when the
 // conversation does not exist or the caller does not see its room.
 func (s *Service) conversationRoom(r *http.Request) (sqlc.CrrConversation, Viewer, bool, error) {
+	c, _, v, manage, err := s.conversationAccess(r)
+	return c, v, manage, err
+}
+
+// conversationAccess is conversationRoom with the caller's access to the room.
+func (s *Service) conversationAccess(r *http.Request) (c sqlc.CrrConversation, acc perm.RoomAccess, v Viewer, manage bool, err error) {
 	id, err := httpx.PathUUID(r, "id", "conversation")
 	if err != nil {
-		return sqlc.CrrConversation{}, Viewer{}, false, err
+		return c, acc, v, false, err
 	}
-	c, err := s.db.Q.CrrGetConversation(r.Context(), id)
+	c, err = s.db.Q.CrrGetConversation(r.Context(), id)
 	if db.IsNotFound(err) {
-		return c, Viewer{}, false, httpx.NotFound("conversation")
+		return c, acc, v, false, httpx.NotFound("conversation")
 	}
 	if err != nil {
-		return c, Viewer{}, false, err
+		return c, acc, v, false, err
 	}
-	acc, err := rooms.ReadAccess(r, c.RoomID)
+	acc, err = rooms.ReadAccess(r, c.RoomID)
 	if err != nil {
 		var he *httpx.Error
 		if errors.As(err, &he) && he.Status == http.StatusNotFound {
-			return c, Viewer{}, false, httpx.NotFound("conversation")
+			return c, acc, v, false, httpx.NotFound("conversation")
 		}
-		return c, Viewer{}, false, err
+		return c, acc, v, false, err
 	}
 	open, err := s.open(r.Context(), c.WorkspaceID)
 	if err != nil {
-		return c, Viewer{}, false, err
+		return c, acc, v, false, err
 	}
-	v, manage := roomViewer(r.Context(), c.RoomID, acc, open)
-	return c, v, manage, nil
+	v, manage = roomViewer(r.Context(), c.RoomID, acc, open)
+	return c, acc, v, manage, nil
 }
 
 // filters of the lists and of search (ADR-0181 §5.5): the start's bounds and people.
@@ -407,8 +425,16 @@ func (s *Service) listRoom(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-// RemarkColumns are the columns of a remark p (crr_phrases) as ScanRemark reads them.
-const RemarkColumns = "p.id, p.author_user_id, p.author_kind, p.started_at, p.duration_ms, p.text, p.asr_status, p.blob_key IS NOT NULL"
+// RemarkColumns are the columns of a remark p (crr_phrases) as ScanRemark reads them. The text and
+// the audio of a hidden remark are not among them (Shown): what reads remarks with these columns
+// has nothing hidden to leak.
+var RemarkColumns = remarkColumns(ShownText("p"))
+
+// remarkColumns are RemarkColumns with the given expression as the text.
+func remarkColumns(text string) string {
+	return "p.id, p.author_user_id, p.author_kind, p.started_at, p.duration_ms, " + text + ", p.asr_status, p.blob_key IS NOT NULL AND " + Shown("p") +
+		", p.hidden_at, p.hidden_by"
+}
 
 // Remark is a remark as read with RemarkColumns.
 type Remark = remarkRow
@@ -416,27 +442,34 @@ type Remark = remarkRow
 // ScanRemark scans a row of RemarkColumns.
 func ScanRemark(r pgx.CollectableRow) (Remark, error) {
 	var x remarkRow
-	err := r.Scan(&x.id, &x.author, &x.kind, &x.started, &x.duration, &x.text, &x.status, &x.audio)
+	err := r.Scan(x.dest()...)
 	return x, err
 }
 
 // ScanChunkRemark scans a row of a chunk's id followed by RemarkColumns.
 func ScanChunkRemark(r pgx.Rows, chunk *uuid.UUID, x *Remark) error {
-	return r.Scan(chunk, &x.id, &x.author, &x.kind, &x.started, &x.duration, &x.text, &x.status, &x.audio)
+	return r.Scan(append([]any{chunk}, x.dest()...)...)
+}
+
+// dest are the scan targets of RemarkColumns.
+func (x *remarkRow) dest() []any {
+	return []any{&x.id, &x.author, &x.kind, &x.started, &x.duration, &x.text, &x.status, &x.audio, &x.hiddenAt, &x.hiddenBy}
 }
 
 // RemarkProtos shows remarks of workspace ws, their authors labelled as the transcript names
 // them (current names: nothing of a name is kept with a remark).
 func RemarkProtos(ctx context.Context, q *sqlc.Queries, ws uuid.UUID, remarks []Remark) ([]*v1.ConversationRemark, error) {
 	seen := map[uuid.UUID]bool{}
-	var authors []uuid.UUID
+	var people []uuid.UUID // the authors and who hid a remark
 	for _, x := range remarks {
-		if x.author != nil && !seen[*x.author] {
-			seen[*x.author] = true
-			authors = append(authors, *x.author)
+		for _, u := range []*uuid.UUID{x.author, x.hiddenBy} {
+			if u != nil && !seen[*u] {
+				seen[*u] = true
+				people = append(people, *u)
+			}
 		}
 	}
-	names, err := Names(ctx, q, ws, authors)
+	names, err := Names(ctx, q, ws, people)
 	if err != nil {
 		return nil, err
 	}
@@ -447,7 +480,7 @@ func RemarkProtos(ctx context.Context, q *sqlc.Queries, ws uuid.UUID, remarks []
 	return out, nil
 }
 
-// proto shows a remark with its author's label from names.
+// proto shows a remark with the labels of its author and of who hid it from names.
 func (x remarkRow) proto(names map[uuid.UUID]string) *v1.ConversationRemark {
 	rm := &v1.ConversationRemark{Id: x.id.String(), StartedAt: timestamppb.New(x.started), DurationMs: x.duration, Status: remarkStatus(x.status), HasAudio: x.audio}
 	switch {
@@ -465,6 +498,15 @@ func (x remarkRow) proto(names map[uuid.UUID]string) *v1.ConversationRemark {
 	if x.text != nil {
 		rm.Text = strings.TrimSpace(*x.text)
 	}
+	if x.hiddenAt != nil {
+		rm.Hidden, rm.HiddenAt, rm.HiddenByName = true, timestamppb.New(*x.hiddenAt), deletedLabel
+		if x.hiddenBy != nil {
+			rm.HiddenBy, rm.HiddenByName = x.hiddenBy.String(), names[*x.hiddenBy]
+			if rm.HiddenByName == "" {
+				rm.HiddenByName = unknownLabel
+			}
+		}
+	}
 	return rm
 }
 
@@ -475,9 +517,11 @@ type remarkRow struct {
 	kind     string
 	started  time.Time
 	duration int32
-	text     *string
+	text     *string // nil while hidden (RemarkColumns)
 	status   string
 	audio    bool
+	hiddenAt *time.Time
+	hiddenBy *uuid.UUID // nil: not hidden, or the account is gone
 }
 
 // getConversation: GET /api/conversations/{id} (GetConversationResponse).
@@ -549,7 +593,8 @@ func remarkStatus(s string) v1.RemarkStatus {
 }
 
 // remarkAudio: GET /api/conversations/{id}/remarks/{rid}/audio — the remark's Ogg/Opus for an
-// <audio> element (ADR-0181 §5.6: no WebAudio, docs/02), when the caller may read the remark.
+// <audio> element (ADR-0181 §5.6: no WebAudio, docs/02), when the caller may read the remark. The
+// audio of a hidden remark is given to nobody (ADR-0200 §7).
 func (s *Service) remarkAudio(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
 	c, v, _, err := s.conversationRoom(r)
@@ -568,7 +613,7 @@ func (s *Service) remarkAudio(w http.ResponseWriter, r *http.Request) error {
 		var a args
 		b := v.Bind(a.add)
 		return tx.QueryRow(ctx, "SELECT p.blob_key FROM crr_phrases p JOIN crr_conversations c ON c.id = p.conversation_id WHERE p.id = "+a.add(rid)+
-			" AND p.conversation_id = "+a.add(c.ID)+" AND c.deleted_at IS NULL AND "+b.Remark("p"), a.vals...).Scan(&key)
+			" AND p.conversation_id = "+a.add(c.ID)+" AND c.deleted_at IS NULL AND "+Shown("p")+" AND "+b.Remark("p"), a.vals...).Scan(&key)
 	})
 	if errors.Is(err, pgx.ErrNoRows) || (err == nil && key == nil) {
 		return httpx.NotFound("remark")

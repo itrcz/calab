@@ -12,7 +12,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file calaba/v1/recording.proto.
  */
 export const file_calaba_v1_recording: GenFile = /*@__PURE__*/
-  fileDesc("ChljYWxhYmEvdjEvcmVjb3JkaW5nLnByb3RvEgljYWxhYmEudjEi8AEKDVJvb21SZWNvcmRpbmcSFAoMd29ya3NwYWNlX2lkGAEgASgJEg8KB3Jvb21faWQYAiABKAkSFAoMcmVjb3JkaW5nX2lkGAMgASgJEiwKBXN0YXRlGAQgASgOMh0uY2FsYWJhLnYxLlJvb21SZWNvcmRpbmdTdGF0ZRISCgpieV91c2VyX2lkGAUgASgJEikKBXNpbmNlGAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBITCgtzdG9wX3JlYXNvbhgHIAEoCRISCgpzdG9wcGVkX2J5GAggASgJEgwKBGF1dG8YCSABKAgiuAMKDVJlY29yZGluZ0NhcmQSFAoMcmVjb3JkaW5nX2lkGAEgASgJEhIKCnN0YXJ0ZWRfYnkYAiABKAkSLgoKc3RhcnRlZF9hdBgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASFAoMZHVyYXRpb25fc2VjGAQgASgNEioKBnN0YXR1cxgFIAEoDjIaLmNhbGFiYS52MS5SZWNvcmRpbmdTdGF0dXMSDwoHd2ViX3VybBgGIAEoCRINCgVlcnJvchgHIAEoCRIRCglmaWxlX2dvbmUYCCABKAgSFAoMbm90X3VwbG9hZGVkGAkgASgIEg8KB3N1bW1hcnkYCiABKAkSFgoOaGFzX3RyYW5zY3JpcHQYCyABKAgSFgoOcmVzdWx0X3BlbmRpbmcYDCABKAgSLwoLYXVkaW9fdW50aWwYDSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi4KCmRlbGV0ZWRfYXQYDiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhIKCmRlbGV0ZWRfYnkYDyABKAkSDAoEYXV0bxgQIAEoCCJlChFUcmFuc2NyaXB0U2VnbWVudBIPCgdzcGVha2VyGAEgASgFEhAKCHN0YXJ0X21zGAIgASgNEg4KBmVuZF9tcxgDIAEoDRIMCgR0ZXh0GAQgASgJEg8KB3VzZXJfaWQYBSABKAkiQwoRVHJhbnNjcmlwdFNwZWFrZXISDwoHc3BlYWtlchgBIAEoBRIPCgd1c2VyX2lkGAIgASgJEgwKBG5hbWUYAyABKAkiqAEKHkdldFJlY29yZGluZ1RyYW5zY3JpcHRSZXNwb25zZRIUCgxyZWNvcmRpbmdfaWQYASABKAkSEAoIbGFuZ3VhZ2UYAiABKAkSLgoIc2VnbWVudHMYAyADKAsyHC5jYWxhYmEudjEuVHJhbnNjcmlwdFNlZ21lbnQSLgoIc3BlYWtlcnMYBCADKAsyHC5jYWxhYmEudjEuVHJhbnNjcmlwdFNwZWFrZXIingEKE0dwdHVubmVsSW50ZWdyYXRpb24SDgoGcGFpcmVkGAEgASgIEhMKC2RldmljZV9uYW1lGAIgASgJEg8KB2FjY291bnQYAyABKAkSEQoJcGFpcmVkX2J5GAQgASgJEi0KCXBhaXJlZF9hdBgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDwoHd2ViX3VybBgGIAEoCSJVCh5HZXRHcHR1bm5lbEludGVncmF0aW9uUmVzcG9uc2USMwoLaW50ZWdyYXRpb24YASABKAsyHi5jYWxhYmEudjEuR3B0dW5uZWxJbnRlZ3JhdGlvbiIjChNQYWlyR3B0dW5uZWxSZXF1ZXN0EgwKBGNvZGUYASABKAkiSwoUUGFpckdwdHVubmVsUmVzcG9uc2USMwoLaW50ZWdyYXRpb24YASABKAsyHi5jYWxhYmEudjEuR3B0dW5uZWxJbnRlZ3JhdGlvbiJFChZTdGFydFJlY29yZGluZ1Jlc3BvbnNlEisKCXJlY29yZGluZxgBIAEoCzIYLmNhbGFiYS52MS5Sb29tUmVjb3JkaW5nIkQKFVN0b3BSZWNvcmRpbmdSZXNwb25zZRIrCglyZWNvcmRpbmcYASABKAsyGC5jYWxhYmEudjEuUm9vbVJlY29yZGluZyJFChZSZXRyeVJlY29yZGluZ1Jlc3BvbnNlEisKCXJlY29yZGluZxgBIAEoCzIYLmNhbGFiYS52MS5SZWNvcmRpbmdDYXJkKsUBChJSb29tUmVjb3JkaW5nU3RhdGUSJAogUk9PTV9SRUNPUkRJTkdfU1RBVEVfVU5TUEVDSUZJRUQQABIfChtST09NX1JFQ09SRElOR19TVEFURV9BQ1RJVkUQARIgChxST09NX1JFQ09SRElOR19TVEFURV9TVE9QUEVEEAISIAocUk9PTV9SRUNPUkRJTkdfU1RBVEVfTk9fU0xPVBADEiQKIFJPT01fUkVDT1JESU5HX1NUQVRFX0FVVE9fRkFJTEVEEAQqzAEKD1JlY29yZGluZ1N0YXR1cxIgChxSRUNPUkRJTkdfU1RBVFVTX1VOU1BFQ0lGSUVEEAASHgoaUkVDT1JESU5HX1NUQVRVU19SRUNPUkRJTkcQARIeChpSRUNPUkRJTkdfU1RBVFVTX1VQTE9BRElORxACEh8KG1JFQ09SRElOR19TVEFUVVNfUFJPQ0VTU0lORxADEhkKFVJFQ09SRElOR19TVEFUVVNfRE9ORRAEEhsKF1JFQ09SRElOR19TVEFUVVNfRkFJTEVEEAVCnAEKDWNvbS5jYWxhYmEudjFCDlJlY29yZGluZ1Byb3RvUAFaNmdpdGh1Yi5jb20vY2FsYWJhL2NhbGFiYS9zZXJ2ZXIvZ2VuL2NhbGFiYS92MTtjYWxhYmF2MaICA0NYWKoCCUNhbGFiYS5WMcoCCUNhbGFiYVxWMeICFUNhbGFiYVxWMVxHUEJNZXRhZGF0YeoCCkNhbGFiYTo6VjFiBnByb3RvMw", [file_google_protobuf_timestamp]);
+  fileDesc("ChljYWxhYmEvdjEvcmVjb3JkaW5nLnByb3RvEgljYWxhYmEudjEiiQIKDVJvb21SZWNvcmRpbmcSFAoMd29ya3NwYWNlX2lkGAEgASgJEg8KB3Jvb21faWQYAiABKAkSFAoMcmVjb3JkaW5nX2lkGAMgASgJEiwKBXN0YXRlGAQgASgOMh0uY2FsYWJhLnYxLlJvb21SZWNvcmRpbmdTdGF0ZRISCgpieV91c2VyX2lkGAUgASgJEikKBXNpbmNlGAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBITCgtzdG9wX3JlYXNvbhgHIAEoCRISCgpzdG9wcGVkX2J5GAggASgJEgwKBGF1dG8YCSABKAgSFwoPY29udmVyc2F0aW9uX2lkGAogASgJItEDCg1SZWNvcmRpbmdDYXJkEhQKDHJlY29yZGluZ19pZBgBIAEoCRISCgpzdGFydGVkX2J5GAIgASgJEi4KCnN0YXJ0ZWRfYXQYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhQKDGR1cmF0aW9uX3NlYxgEIAEoDRIqCgZzdGF0dXMYBSABKA4yGi5jYWxhYmEudjEuUmVjb3JkaW5nU3RhdHVzEg8KB3dlYl91cmwYBiABKAkSDQoFZXJyb3IYByABKAkSEQoJZmlsZV9nb25lGAggASgIEhQKDG5vdF91cGxvYWRlZBgJIAEoCBIPCgdzdW1tYXJ5GAogASgJEhYKDmhhc190cmFuc2NyaXB0GAsgASgIEhYKDnJlc3VsdF9wZW5kaW5nGAwgASgIEi8KC2F1ZGlvX3VudGlsGA0gASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgpkZWxldGVkX2F0GA4gASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBISCgpkZWxldGVkX2J5GA8gASgJEgwKBGF1dG8YECABKAgSFwoPY29udmVyc2F0aW9uX2lkGBEgASgJImUKEVRyYW5zY3JpcHRTZWdtZW50Eg8KB3NwZWFrZXIYASABKAUSEAoIc3RhcnRfbXMYAiABKA0SDgoGZW5kX21zGAMgASgNEgwKBHRleHQYBCABKAkSDwoHdXNlcl9pZBgFIAEoCSJDChFUcmFuc2NyaXB0U3BlYWtlchIPCgdzcGVha2VyGAEgASgFEg8KB3VzZXJfaWQYAiABKAkSDAoEbmFtZRgDIAEoCSKoAQoeR2V0UmVjb3JkaW5nVHJhbnNjcmlwdFJlc3BvbnNlEhQKDHJlY29yZGluZ19pZBgBIAEoCRIQCghsYW5ndWFnZRgCIAEoCRIuCghzZWdtZW50cxgDIAMoCzIcLmNhbGFiYS52MS5UcmFuc2NyaXB0U2VnbWVudBIuCghzcGVha2VycxgEIAMoCzIcLmNhbGFiYS52MS5UcmFuc2NyaXB0U3BlYWtlciKeAQoTR3B0dW5uZWxJbnRlZ3JhdGlvbhIOCgZwYWlyZWQYASABKAgSEwoLZGV2aWNlX25hbWUYAiABKAkSDwoHYWNjb3VudBgDIAEoCRIRCglwYWlyZWRfYnkYBCABKAkSLQoJcGFpcmVkX2F0GAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIPCgd3ZWJfdXJsGAYgASgJIlUKHkdldEdwdHVubmVsSW50ZWdyYXRpb25SZXNwb25zZRIzCgtpbnRlZ3JhdGlvbhgBIAEoCzIeLmNhbGFiYS52MS5HcHR1bm5lbEludGVncmF0aW9uIiMKE1BhaXJHcHR1bm5lbFJlcXVlc3QSDAoEY29kZRgBIAEoCSJLChRQYWlyR3B0dW5uZWxSZXNwb25zZRIzCgtpbnRlZ3JhdGlvbhgBIAEoCzIeLmNhbGFiYS52MS5HcHR1bm5lbEludGVncmF0aW9uIkUKFlN0YXJ0UmVjb3JkaW5nUmVzcG9uc2USKwoJcmVjb3JkaW5nGAEgASgLMhguY2FsYWJhLnYxLlJvb21SZWNvcmRpbmciRAoVU3RvcFJlY29yZGluZ1Jlc3BvbnNlEisKCXJlY29yZGluZxgBIAEoCzIYLmNhbGFiYS52MS5Sb29tUmVjb3JkaW5nIkUKFlJldHJ5UmVjb3JkaW5nUmVzcG9uc2USKwoJcmVjb3JkaW5nGAEgASgLMhguY2FsYWJhLnYxLlJlY29yZGluZ0NhcmQqjwIKElJvb21SZWNvcmRpbmdTdGF0ZRIkCiBST09NX1JFQ09SRElOR19TVEFURV9VTlNQRUNJRklFRBAAEh8KG1JPT01fUkVDT1JESU5HX1NUQVRFX0FDVElWRRABEiAKHFJPT01fUkVDT1JESU5HX1NUQVRFX1NUT1BQRUQQAhIgChxST09NX1JFQ09SRElOR19TVEFURV9OT19TTE9UEAMSJAogUk9PTV9SRUNPUkRJTkdfU1RBVEVfQVVUT19GQUlMRUQQBBIhCh1ST09NX1JFQ09SRElOR19TVEFURV9TVEFSVElORxAFEiUKIVJPT01fUkVDT1JESU5HX1NUQVRFX1NUQVJUX0ZBSUxFRBAGKswBCg9SZWNvcmRpbmdTdGF0dXMSIAocUkVDT1JESU5HX1NUQVRVU19VTlNQRUNJRklFRBAAEh4KGlJFQ09SRElOR19TVEFUVVNfUkVDT1JESU5HEAESHgoaUkVDT1JESU5HX1NUQVRVU19VUExPQURJTkcQAhIfChtSRUNPUkRJTkdfU1RBVFVTX1BST0NFU1NJTkcQAxIZChVSRUNPUkRJTkdfU1RBVFVTX0RPTkUQBBIbChdSRUNPUkRJTkdfU1RBVFVTX0ZBSUxFRBAFQpwBCg1jb20uY2FsYWJhLnYxQg5SZWNvcmRpbmdQcm90b1ABWjZnaXRodWIuY29tL2NhbGFiYS9jYWxhYmEvc2VydmVyL2dlbi9jYWxhYmEvdjE7Y2FsYWJhdjGiAgNDWFiqAglDYWxhYmEuVjHKAglDYWxhYmFcVjHiAhVDYWxhYmFcVjFcR1BCTWV0YWRhdGHqAgpDYWxhYmE6OlYxYgZwcm90bzM", [file_google_protobuf_timestamp]);
 
 /**
  * The recording of a voice room. In WorkspaceSnapshot.recordings (active ones, READY /
@@ -33,6 +33,8 @@ export type RoomRecording = Message<"calaba.v1.RoomRecording"> & {
   roomId: string;
 
   /**
+   * The recording's id; on the path of ADR-0200 — the id of the recording session (crr_sessions).
+   *
    * @generated from field: string recording_id = 3;
    */
   recordingId: string;
@@ -82,6 +84,16 @@ export type RoomRecording = Message<"calaba.v1.RoomRecording"> & {
    * @generated from field: bool auto = 9;
    */
   auto: boolean;
+
+  /**
+   * ADR-0200: the conversation the session is recorded into («Переговоры»), once it has one
+   * (ACTIVE after the first remark, STOPPED). Empty on the older path and when nothing was said.
+   * Whether the recipient may read it is decided by GET /api/conversations/{id} (404 for those
+   * who were not in the call).
+   *
+   * @generated from field: string conversation_id = 10;
+   */
+  conversationId: string;
 };
 
 /**
@@ -213,6 +225,19 @@ export type RecordingCard = Message<"calaba.v1.RecordingCard"> & {
    * @generated from field: bool auto = 16;
    */
   auto: boolean;
+
+  /**
+   * ADR-0200 §4: the recording is a conversation of «Переговоры». The message is then one line
+   * without content — «Запись встречи · 14:05–14:47 · Открыть в Переговорах» («Автозапись · …»
+   * with auto): only recording_id (the session; for a migrated recording — its old id),
+   * started_by, started_at, duration_sec, status DONE, auto and this id are set; no summary, no
+   * transcript, no audio, no web_url. Opening it is GET /api/conversations/{id}: 404 for those
+   * who were not in the call («Запись доступна участникам встречи»). Such a message is not
+   * forwardable (422 NOT_FORWARDABLE). Empty: a card of the older path.
+   *
+   * @generated from field: string conversation_id = 17;
+   */
+  conversationId: string;
 };
 
 /**
@@ -458,6 +483,14 @@ export const PairGptunnelResponseSchema: GenMessage<PairGptunnelResponse> = /*@_
  * 409 ALREADY_RECORDING, 409 RECORDING_LIMIT (RECORDING_MAX_CONCURRENT on the server; used /
  * limit set), 409 CONFLICT (nobody is in the call), 503 UNAVAILABLE (recorder unavailable).
  *
+ * Where meeting recordings are conversations (ADR-0200 §6; WorkspaceSnapshot.crr_meetings) the
+ * same call creates a recording session and answers at once with state STARTING; ACTIVE or
+ * START_FAILED follows as ROOM_RECORDING. No pairing is needed (never NOT_PAIRED, never
+ * RECORDING_LIMIT). Errors there besides the above: 409 CRR_NOT_AVAILABLE (the plan has no
+ * PlanLimits.continuous_recording — Business only — or the deployment's recording is off),
+ * 409 ALREADY_RECORDING also when the room is recorded continuously (Room.recording_mode
+ * CONTINUOUS: there is nothing to start).
+ *
  * @generated from message calaba.v1.StartRecordingResponse
  */
 export type StartRecordingResponse = Message<"calaba.v1.StartRecordingResponse"> & {
@@ -580,6 +613,25 @@ export enum RoomRecordingState {
    * @generated from enum value: ROOM_RECORDING_STATE_AUTO_FAILED = 4;
    */
   AUTO_FAILED = 4,
+
+  /**
+   * A recording session was created and the recorder has not subscribed to the room yet
+   * (ADR-0200 §6): «Запись начинается…», no REC mark and no timer. ACTIVE follows within seconds
+   * (since is set then), or START_FAILED. In WorkspaceSnapshot.recordings too. Clients that do
+   * not know the state show no indicator, which is right: nothing is recorded yet.
+   *
+   * @generated from enum value: ROOM_RECORDING_STATE_STARTING = 5;
+   */
+  STARTING = 5,
+
+  /**
+   * The recorder did not come within a minute: the session is over, nothing was recorded —
+   * «Запись не началась» (ADR-0200 §6; replaces NO_SLOT, there are no slots on this path). Event
+   * only, sent once.
+   *
+   * @generated from enum value: ROOM_RECORDING_STATE_START_FAILED = 6;
+   */
+  START_FAILED = 6,
 }
 
 /**

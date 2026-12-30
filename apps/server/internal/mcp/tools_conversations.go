@@ -303,6 +303,9 @@ func readConversation(ctx context.Context, c *api, a args) (any, error) {
 		case v1.RemarkStatus_REMARK_STATUS_SKIPPED:
 			item["status"] = "no speech"
 		}
+		if rm.GetHidden() { // the archive gives no text of it to anyone (ADR-0200 §7)
+			item["status"] = "hidden"
+		}
 		remarks = append(remarks, compact(item))
 	}
 	out["remarks"] = remarks

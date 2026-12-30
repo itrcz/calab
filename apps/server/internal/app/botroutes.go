@@ -72,6 +72,14 @@ var botRouteGroups = []botRouteGroup{
 		"GET /api/conversations/{id}/remarks/{rid}/audio",
 		"DELETE /api/conversations/{id}",
 	}},
+	{access: botDeny, why: "hiding a remark of a recorded conversation, bringing it back and the owner opening its hidden text (ADR-0200 §7): people only — never a bot, as itself or on behalf of anyone, and never an agent; the hidden text leaves the server by GET …/hidden alone", routes: []string{
+		"POST /api/conversations/{id}/remarks/{rid}/hide",
+		"DELETE /api/conversations/{id}/remarks/{rid}/hide",
+		"GET /api/conversations/{id}/remarks/{rid}/hidden",
+	}},
+	{access: botDeny, why: "the one audio file of a migrated meeting recording (ADR-0200 §8): like the audio of remarks — never a bot, as itself or on behalf; the agents' scope is the text only", routes: []string{
+		"GET /api/conversations/{id}/audio",
+	}},
 	{access: botDeny, why: "favourite boards (CBF-242): a person's own star in the sidebar, no use to a bot", routes: []string{
 		"PUT /api/boards/{id}/favorite",
 		"DELETE /api/boards/{id}/favorite",

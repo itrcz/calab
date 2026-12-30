@@ -53,7 +53,7 @@ func conversationViewer(sc *scope, room *uuid.UUID, open func(ws uuid.UUID) bool
 
 // conversations is the section of recorded conversations (ADR-0181 §5.5): remarks matching q
 // that the caller may read — the visibility rule in the same WHERE as the full-text match
-// (§12.3) — newest first; without q (type=conversations with a filter) the readable
+// (§12.3), hidden remarks found by nobody (ADR-0200 §7) — newest first; without q (type=conversations with a filter) the readable
 // conversations themselves. Filters: from / to (the start), people, room.
 func (s *Service) conversations(ctx context.Context, tx pgx.Tx, req *request, sc *scope, sec *v1.SearchSection) error {
 	open, err := s.conversationGrants(ctx, sc)
@@ -77,7 +77,7 @@ func (s *Service) conversations(ctx context.Context, tx pgx.Tx, req *request, sc
 	b := v.Bind(a.Add)
 	tsq := a.Add(req.q.TS)
 	from := " FROM crr_phrases p JOIN crr_conversations c ON c.id = p.conversation_id" + b.HeardSpan("c") + " WHERE " + phraseVector + " @@ " + searchq.TSQuery(tsq) +
-		" AND p.room_id = ANY(" + a.Add(rooms) + "::uuid[]) AND c.deleted_at IS NULL AND " + b.Remark("p")
+		" AND p.room_id = ANY(" + a.Add(rooms) + "::uuid[]) AND c.deleted_at IS NULL AND " + conversations.Shown("p") + " AND " + b.Remark("p")
 	from += convFilterSQL(req, b, "p.started_at", &a)
 	if req.cur == nil {
 		var n int64
